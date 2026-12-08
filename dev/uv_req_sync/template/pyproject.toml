@@ -1,9 +1,9 @@
-# ----------------------------------------------
-# PyProject.toml - required for uv, ruff and ty
-# ----------------------------------------------
-# This file is generated from dev/uv_req_sync/src/uv_req_sync/_init__.py.
-# Generated on 2026-12-08 14:47:21.542238+00:00
-# ----------------------------------------------
+# --------------------------------------------------------
+# PyProject.toml - required for some modern python tooling
+# --------------------------------------------------------
+# This one is just the "shell"/or base doc, it is this one
+# that the build_toml.py will edit 
+# --------------------------------------------------------
 # This file is part of QualCoder.
 # 
 # QualCoder is free software: you can redistribute it and/or modify it under the
