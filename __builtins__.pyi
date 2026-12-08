@@ -1,7 +1,11 @@
-"""Declare QualCoder's gettext alias for ty and Pyright.
+"""A development stub for QualCoder's custom classes, types and aliases (like gettext)
+for static type checkers - like ty and Pyright. It holds some type informations
+for Classes, Functions, and other objects whose types are not infered automatically
+by static typecheckers 
 
-QualCoder provides a fallback for _ on import and installs the active
-translator at application startup.
+At runtime, QualCoder provides a fallback for _ on import and installs the active
+translator at application startup. And the code is throughtlly checked for any 
+insconsistency 
 --------------------------------------------------------
 This file is part of QualCoder.
 
@@ -23,4 +27,16 @@ https://qualcoder.wordpress.com/
 https://qualcoder.org/
 """
 
+from qualcoder.app import App
+
 def _(message: str, /) -> str: ...
+"""
+A definition for gettext.gettext()
+"""
+
+class QualCoderApp(App): ...
+"""
+A definition for the QualCoderApp that
+fetches its data from the App classe at
+src/qualcoder/app.py
+"""

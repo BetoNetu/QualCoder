@@ -2,7 +2,7 @@
 # PyProject.toml - required for uv, ruff and ty
 # ----------------------------------------------
 # This file is generated from dev/uv_req_sync/src/uv_req_sync/_init__.py.
-# Generated on 2026-12-02 09:45:01.336279+00:00
+# Generated on 2026-12-08 14:47:21.542238+00:00
 # ----------------------------------------------
 # This file is part of QualCoder.
 # 
@@ -96,8 +96,6 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "appimage>=4.1.0",
-    "pytest>=9.2.0",
     "ruff>=0.17.3",
     "ty>=0.0.96",
     "uv>=0.13.6",
@@ -123,19 +121,15 @@ torchaudio = [
 [tool.ruff]
 builtins = [
     "_",
-    "gettext",
-    "ngettext",
-    "ugettext",
-    "pgettext",
-    "my_gettext",
+    "QualCoderApp",
+]
+
+[tool.ruff.lint]
+ignore = [
+    "EXE001",
 ]
 
 [tool.ruff.lint.flake8-gettext]
 function-names = [
     "_",
-    "gettext",
-    "ngettext",
-    "ugettext",
-    "pgettext",
-    "my_gettext",
 ]
