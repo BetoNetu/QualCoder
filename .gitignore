@@ -27,6 +27,7 @@ tmp*.*
 tools/QualCoder.mcpb
 tools/mcpb/node_modules/
 *.log
+*.log*
 .flatpak-*/
 *.flatpak
 AGENTS.md
