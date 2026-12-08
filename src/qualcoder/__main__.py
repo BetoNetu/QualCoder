@@ -27,17 +27,27 @@ import datetime
 import gettext
 import html
 import logging
-from logging.handlers import RotatingFileHandler
 import multiprocessing
 import os
-from pathlib import Path
+
+# 1. Select the X11 (XWayland) platform backend
+os.environ["QT_QPA_PLATFORM"] = "xcb"
+
+# 2. Within that xcb backend, force the use of EGL for OpenGL
+os.environ["QT_XCB_GL_INTEGRATION"] = "glx"
+
+# 3. (Recommended) Keep software decoding to avoid the FFmpeg CUDA probe
+os.environ["QT_FFMPEG_DECODING_HW_DEVICE_TYPES"] = ""
+
 import platform
 import shutil
 import sqlite3
 import sys
 import traceback
-from typing import Any, Optional
 import webbrowser
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from typing import Any, Optional
 
 if __name__ == "__main__":
     # Handle frozen child processes and stdio before importing the GUI.
@@ -50,20 +60,20 @@ if __name__ == "__main__":
 # outlive the Qt window in frozen macOS builds and crash during QApplication teardown.
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
-from PyQt6 import QtCore, QtGui, QtWidgets
 import qtawesome as qta
-from qualcoder.app import App
+from PyQt6 import QtCore, QtGui, QtWidgets
+
 from qualcoder.ai_runtime import (
     AI_DISABLED,
     AI_FAILED,
     AI_INITIALIZING,
     AI_LOADING,
     AI_READY,
-    AiImportThread,
     VECTORSTORE_DISABLED,
     VECTORSTORE_FAILED,
     VECTORSTORE_LOADING,
     VECTORSTORE_UNLOADED,
+    AiImportThread,
     VectorstoreImportThread,
     ai_runtime_ready,
     ensure_ai_loaded,
@@ -71,61 +81,74 @@ from qualcoder.ai_runtime import (
     show_ai_runtime_not_ready,
     vectorstore_required,
 )
-from qualcoder.error_dlg import qt_exception_hook
-from qualcoder.external_mcp import ExternalMcpController
+from qualcoder.app import App
 from qualcoder.attributes import DialogManageAttributes
 from qualcoder.cases import DialogCases
 from qualcoder.code_av import DialogCodeAV
 from qualcoder.code_color_scheme import DialogCodeColorScheme
 from qualcoder.code_organiser import CodeOrganiser
-from qualcoder.code_text import DialogCodeText
 from qualcoder.code_pdf import DialogCodePdf
+from qualcoder.code_text import DialogCodeText
 from qualcoder.codebook import Codebook, ImportPlainTextCodes
 from qualcoder.coder_names import DialogCoderNames
 from qualcoder.context_help import ContextHelp
+from qualcoder.dialog_text_stats import DialogTextStats
+from qualcoder.error_dlg import qt_exception_hook
+from qualcoder.external_mcp import ExternalMcpController
 from qualcoder.GUI.base64_droidsansmono_helper import DroidSansMono
 from qualcoder.GUI.base64_notosans_helper import NotoSans
 from qualcoder.GUI.ui_main import Ui_MainWindow
-from qualcoder.helpers import ComboWheelGuard, ElidedLabel, get_default_user_directory, Message
+from qualcoder.helpers import (
+    ComboWheelGuard,
+    ElidedLabel,
+    Message,
+    get_default_user_directory,
+)
 from qualcoder.import_survey import DialogImportSurvey
-from qualcoder.information import DialogInformation, menu_shortcuts_display, coding_shortcuts_display
-from qualcoder.information import project_tab_info, manage_tab_info, coding_tab_info, reports_tab_info, render_tab_info_markdown
-from qualcoder.journals import DialogJournals, JID_COLUMN
+from qualcoder.information import (
+    DialogInformation,
+    coding_shortcuts_display,
+    coding_tab_info,
+    manage_tab_info,
+    menu_shortcuts_display,
+    project_tab_info,
+    render_tab_info_markdown,
+    reports_tab_info,
+)
+from qualcoder.journals import JID_COLUMN, DialogJournals
 from qualcoder.main_tab_rail import MainTabRail
-from qualcoder.recent_projects_delegate import RecentProjectDelegate, DATE_ROLE, PATH_ROLE
 from qualcoder.manage_files import DialogManageFiles
 from qualcoder.manage_links import DialogManageLinks
 from qualcoder.manage_references import DialogReferenceManager
 from qualcoder.manage_segment_links import DialogManageSegmentLinks
 from qualcoder.memo import DialogMemo
+from qualcoder.recent_projects_delegate import (
+    DATE_ROLE,
+    PATH_ROLE,
+    RecentProjectDelegate,
+)
 from qualcoder.refi import RefiExport, RefiImport
-from qualcoder.reports import DialogReportCoderComparisons, DialogReportCodeFrequencies
 from qualcoder.report_code_summary import DialogReportCodeSummary
-from qualcoder.report_compare_coder_file import DialogCompareCoderByFile
-from qualcoder.report_comparison_table import DialogReportComparisonTable
 from qualcoder.report_codes import DialogReportCodes
 from qualcoder.report_codes_by_segments import DialogCodesBySegments
+from qualcoder.report_compare_coder_file import DialogCompareCoderByFile
+from qualcoder.report_comparison_table import DialogReportComparisonTable
 from qualcoder.report_cooccurrence import DialogReportCooccurrence
-from qualcoder.report_file_summary import DialogReportFileSummary
 from qualcoder.report_exact_matches import DialogReportExactTextMatches
+from qualcoder.report_file_summary import DialogReportFileSummary
 from qualcoder.report_relations import DialogReportRelations
 from qualcoder.report_sql import DialogSQL
-from qualcoder.dialog_text_stats import DialogTextStats
+from qualcoder.reports import DialogReportCodeFrequencies, DialogReportCoderComparisons
 from qualcoder.rqda import RqdaImport
 from qualcoder.settings import DialogSettings
+from qualcoder.sonal_import import SonalImport
 from qualcoder.special_functions import DialogSpecialFunctions
 from qualcoder.taguette_import import TaguetteImport
-from qualcoder.sonal_import import SonalImport
 from qualcoder.view_charts import ViewCharts
 from qualcoder.view_graph import ViewGraph
 from qualcoder.view_image import DialogCodeImage
 
-# Check if VLC installed, for warning message for code_av
-vlc = None
-try:
-    import vlc
-except Exception as e:  # python-vlc missing: Qt backend takes over, no console noise
-    logging.getLogger(__name__).debug(f"python-vlc unavailable: {e}")
+vlc=None
 
 qc_config_folder = Path('~').expanduser() / '.qualcoder'
 
