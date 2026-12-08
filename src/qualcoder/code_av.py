@@ -21,55 +21,86 @@ https://qualcoder-org.github.io
 https://qualcoder.org/
 """
 
-import sqlite3
-from copy import copy, deepcopy
 import datetime
-import emoji
 import logging
 import os
-from pathlib import Path
 import platform
-import qtawesome as qta  # see: https://pictogrammers.com/library/mdi/
 import re
+import sqlite3
 import subprocess
 import threading
 import time
+from copy import copy, deepcopy
+from pathlib import Path
 
+import emoji
+import qtawesome as qta  # see: https://pictogrammers.com/library/mdi/
 from PyQt6 import QtCore, QtGui, QtWidgets
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QBrush, QColor
 
+from .ai_agent_prompts import AiAgentPromptsCatalog
+from .ai_runtime import ensure_ai_ready
+from .ai_ui import ai_chat_signal_emitter
 from .code_in_all_files import DialogCodeInAllFiles
 from .code_tree import CodeTreeController
 from .coder_names import DialogCoderNames
 from .color_selector import TextColor, colour_ranges, show_codes_of_colour_range
 from .confirm_delete import DialogConfirmDelete
+from .context_help import open_module_help
 from .GUI.ui_dialog_code_av import Ui_Dialog_code_av
+<<<<<<< HEAD
 from .GUI.ui_dialog_link_coded import Ui_Dialog_link_coded
 from .select_linked_coded import prepare_link_dialog
 from .context_help import open_module_help
 from .helpers import NumberBar, msecs_to_hours_mins_secs, Message, ToolTipEventFilter, CodeResizeHandle, \
     init_persistent_tree_header, ExportDirectoryPathDialog, select_file_to_save
+=======
+from .GUI.ui_dialog_link_coded import Ui_Dialog_link_coded
+from .helpers import (
+    CodeResizeHandle,
+    ExportDirectoryPathDialog,
+    Message,
+    NumberBar,
+    ToolTipEventFilter,
+    init_persistent_tree_header,
+    msecs_to_hours_mins_secs,
+    select_file_to_save,
+)
+>>>>>>> fa547b58 (First try to fix the issue, inconstant but workable)
 from .memo import DialogMemo
 from .report_attributes import DialogSelectAttributeParameters
-from .select_items import DialogSelectItems
-from .speakers import DialogSpeakers, speaker_coder_name
 from .ris import Ris
-from .ai_agent_prompts import AiAgentPromptsCatalog
-from .ai_runtime import ensure_ai_ready
-from .ai_ui import ai_chat_signal_emitter
-from .view_av_waveform import waveform_backend_available, waveform_png_is_current, generate_waveform_png_async, \
-    waveform_colour, keyframe_interval_seconds  # noqa: F401  (WaveformSeekBar used via the promoted .ui widget)
+from .select_items import DialogSelectItems
+from .select_linked_coded import prepare_link_dialog
+from .speakers import DialogSpeakers, speaker_coder_name
+from .view_av_waveform import (
+    generate_waveform_png_async,
+    keyframe_interval_seconds,
+    waveform_backend_available,
+    waveform_colour,  # (WaveformSeekBar used via the promoted .ui widget)
+    waveform_png_is_current,
+)
 
 # If VLC not installed, it will not crash
 vlc = None
-from .media_player_qt import MediaInstance as QtMediaInstance, make_vlc_instance
-try:
-    import vlc
-except Exception as e:  # python-vlc missing: Qt backend takes over, no console noise
-    logging.getLogger(__name__).debug(f"python-vlc unavailable: {e}")
+from .media_player_qt import MediaInstance as QtMediaInstance
+from .media_player_qt import make_vlc_instance
 
-logger = logging.getLogger(__name__)
+_dummy= None # so linters like ruff don't complain about unformated import block
+
+# Guard clause for not importing vlc into Devices with tiling window managers
+from .importables.importable_linux import LinuxOnlyChecks
+
+device=LinuxOnlyChecks()
+
+if device.tiling_wayland_compositor() is False:
+    try:
+        import vlc
+    except (FileNotFoundError,OSError,ImportError,ModuleNotFoundError) as e:  # python-vlc missing: Qt backend takes over, no console noise
+        logging.getLogger(__name__).debug(f"python-vlc unavailable: {e}")
+else:
+    logger = logging.getLogger(__name__).debug("User is using a Tiling pure Wayland Window Compositor")
 
 
 class DialogCodeAV(QtWidgets.QDialog):
@@ -80,7 +111,7 @@ class DialogCodeAV(QtWidgets.QDialog):
         """ Show list of audio and video files.
         Can code a transcribed text file for the audio / video. """
 
-        super(DialogCodeAV, self).__init__()
+        super().__init__()
         self.app = app
         self.parent_textEdit = parent_text_edit
         self.tab_reports = tab_reports
@@ -150,9 +181,11 @@ class DialogCodeAV(QtWidgets.QDialog):
         # Header section
         self.ui.splitter.splitterMoved.connect(self.update_sizes)
         self.ui.splitter_2.splitterMoved.connect(self.update_sizes)
+        
         # All splitters persist their layout, as in code_text.
         self.ui.splitter_right.splitterMoved.connect(self.update_sizes)
         self.ui.splitter_media.splitterMoved.connect(self.update_sizes)
+        
         # Volume popup: icon button opening a vertical slider.
         self.ui.pushButton_volume.setIcon(qta.icon('mdi6.volume-high'))
         self.volume_menu = QtWidgets.QMenu(self)
@@ -197,6 +230,7 @@ class DialogCodeAV(QtWidgets.QDialog):
         self.ui.pushButton_find_code.setIcon(qta.icon('mdi6.card-search-outline', options=[{'scale-factor': 1.2}]))
         self.ui.pushButton_find_code.pressed.connect(self.find_code_in_tree)
         self.ui.label_coder_icon.setPixmap(qta.icon('mdi6.account').pixmap(26, 26))
+        
         # The coder icon replaces the "Coder:" text label.
         self.ui.label_coder.hide()
         icon_geo = self.ui.label_coder.geometry()
@@ -251,6 +285,7 @@ class DialogCodeAV(QtWidgets.QDialog):
         self.ui.plainTextEdit.installEventFilter(self.eventFilterTT)
         self.ui.plainTextEdit.viewport().installEventFilter(self)  # click on a timestamp -> seek
         self.ui.plainTextEdit.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        
         # Line numbers in the transcript, as in the transcription area.
         # NumberBar in the .ui lineNumbers container, as code_text does
         self.number_bar = NumberBar(self.ui.plainTextEdit)
@@ -342,6 +377,10 @@ class DialogCodeAV(QtWidgets.QDialog):
             self.ui.comboBox_player.setItemData(
                 0, _("python-vlc is not installed"), QtCore.Qt.ItemDataRole.ToolTipRole)
             self.ui.comboBox_player.setCurrentIndex(1)
+            if device.tiling_wayland_compositor() is True:
+                self.ui.comboBox_player.removeItem(
+                    0 if self.app.settings.get('av_player', 'vlc') == 'qt' else 1
+                )
         else:
             self.ui.comboBox_player.setCurrentIndex(
                 1 if self.app.settings.get('av_player', 'vlc') == 'qt' else 0)

@@ -21,10 +21,11 @@ https://qualcoder.wordpress.com/
 https://qualcoder.org/
 """
 
-from PyQt6 import QtCore, QtWidgets
-from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
-from PyQt6.QtMultimediaWidgets import QVideoWidget
 import logging
+
+from PyQt6 import QtCore, QtWidgets
+from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PyQt6.QtMultimediaWidgets import QVideoWidget
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +36,9 @@ class MediaInstance:
     """
 
     def __init__(self, *args):
-        pass
+        """
+        Mirrors vlc.Instance(): a factory for players and media.
+        """
 
     def media_player_new(self):
         return MediaPlayer()
@@ -50,6 +53,10 @@ class Media:
     """
 
     def __init__(self, path):
+        """
+        Mirrors vlc.Media for the calls the dialogs make.
+        """
+        
         self.path = path
         self._duration = 0
         self._parsed = False
@@ -91,6 +98,10 @@ class MediaPlayer:
     """
 
     def __init__(self):
+        """
+        Mirrors the vlc.MediaPlayer surface used by code_av / view_av.
+        """
+
         self.player = QMediaPlayer()
         self.audio_output = QAudioOutput()
         self.player.setAudioOutput(self.audio_output)
@@ -252,10 +263,10 @@ class MediaPlayer:
         try:
             self.player.setVideoOutput(None)
         except Exception:
-            pass
+            logger.exception(Exception)
         if self.video_widget is not None:
             self.video_widget.hide()
-            self.video_widget.setParent(None)
+            self.video_widget.setParent(None)  # ty: ignore[invalid-argument-type]
             self.video_widget.deleteLater()
             self.video_widget = None
         self._host = None
@@ -343,7 +354,7 @@ class MediaPlayer:
         try:
             self.player.setActiveAudioTrack(int(track_1based) - 1)
         except Exception:
-            pass
+            logger.exception(Exception)
         return 0
 
     def video_take_snapshot(self, _num, out_path, _w, _h):

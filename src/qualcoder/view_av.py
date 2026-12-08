@@ -21,44 +21,65 @@ https://qualcoder-org.github.io
 https://qualcoder.org/
 """
 
-from copy import copy
 import datetime
-# import difflib  # Use diff_match_patch as it is 20x faster. Keep this in case its needed later.
-import diff_match_patch
 import json
 import logging
 import os
 import platform
-import qtawesome as qta  # see: https://pictogrammers.com/library/mdi/
 import re
 import threading
 import time
+from copy import copy
 
+# import difflib  # Use diff_match_patch as it is 20x faster. Keep this in case its needed later.
+import diff_match_patch
+import qtawesome as qta  # see: https://pictogrammers.com/library/mdi/
 from PyQt6 import QtCore, QtGui, QtWidgets
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 
-from .GUI.ui_dialog_view_av import Ui_Dialog_view_av
 from .context_help import open_module_help
-from .helpers import NumberBar, msecs_to_hours_mins_secs, Message, ExportDirectoryPathDialog, select_file_to_open
+from .GUI.ui_dialog_view_av import Ui_Dialog_view_av
+from .helpers import (
+    ExportDirectoryPathDialog,
+    Message,
+    NumberBar,
+    msecs_to_hours_mins_secs,
+    select_file_to_open,
+)
 from .html_parser import html_to_text  # Homologate transcript formats with Manage files
 from .select_items import DialogSelectItems
-from .view_av_waveform import waveform_backend_available, waveform_png_is_current, generate_waveform_png_async, \
-    waveform_colour, keyframe_interval_seconds  # noqa: F401  (WaveformSeekBar used via the promoted .ui widget)
+from .view_av_waveform import (
+    generate_waveform_png_async,
+    keyframe_interval_seconds,
+    waveform_backend_available,
+    waveform_colour,  # (WaveformSeekBar used via the promoted .ui widget)
+    waveform_png_is_current,
+)
 
 # If VLC not installed, it will not crash
 vlc = None
-from .media_player_qt import MediaInstance as QtMediaInstance, make_vlc_instance
-try:
-    import vlc
-except Exception as e:  # python-vlc missing: Qt backend takes over, no console noise
-    logging.getLogger(__name__).debug(f"python-vlc unavailable: {e}")
 
-logger = logging.getLogger(__name__)
+from .media_player_qt import MediaInstance as QtMediaInstance
+from .media_player_qt import make_vlc_instance
 
+_dummy= None # so linters like ruff don't complain about unformated import block
+
+# Guard clause for not importing vlc into Devices with tiling window managers
+from .importables.importable_linux import LinuxOnlyChecks
+
+device=LinuxOnlyChecks()
+
+if device.tiling_wayland_compositor() is False:
+    try:
+        import vlc
+    except (FileNotFoundError,OSError,ImportError,ModuleNotFoundError) as e:  # python-vlc missing: Qt backend takes over, no console noise
+        logging.getLogger(__name__).debug(f"python-vlc unavailable: {e}")
+else:
+    logger = logging.getLogger(__name__).debug("User is using a Tiling pure Wayland Window Compositor")
 
 class DialogViewAV(QtWidgets.QDialog):
-    """ View Audio and Video using VLC. View and edit displayed memo.
+    """View Audio and Video using VLC. View and edit displayed memo.
     Mouse events did not work when the vlc play is in this dialog.
     Mouse events do work with the vlc player in a separate modal dialog.
     Transcribing the text file can be done here also.
@@ -68,8 +89,12 @@ class DialogViewAV(QtWidgets.QDialog):
 
     def __init__(self, app, file_, parent=None):
 
-        """ file_ contains: {name, mediapath, owner, id, date, memo, fulltext}
-        A separate modal dialog is created to display the video.
+        """View Audio and Video using VLC. View and edit displayed memo.
+        Mouse events did not work when the vlc play is in this dialog.
+        Mouse events do work with the vlc player in a separate modal dialog.
+        Transcribing the text file can be done here also.
+
+        Linked a/v have 'audio:' or 'video:' at start of mediapath
         """
 
         self.app = app
@@ -106,6 +131,7 @@ class DialogViewAV(QtWidgets.QDialog):
         QtWidgets.QDialog.__init__(self)
         self.ui = Ui_Dialog_view_av()
         self.ui.setupUi(self)
+        
         # Main splitter is horizontal: video/speakers/snippets left, writing + waveform right.
         self.ui.splitter_v.setStretchFactor(0, 0)
         self.ui.splitter_v.setStretchFactor(1, 1)
@@ -117,6 +143,7 @@ class DialogViewAV(QtWidgets.QDialog):
         except (KeyError, ValueError):
             self.ui.splitter_v.setSizes([420, 900])
         self.ui.splitter_v.splitterMoved.connect(self._save_splitter_sizes)
+        
         # All section layouts persist, as in code_text.
         try:
             l0 = int(self.app.settings['viewav_splitl0'])
@@ -143,10 +170,12 @@ class DialogViewAV(QtWidgets.QDialog):
         except KeyError:
             pass
         self.setWindowFlags(self.windowFlags() & ~QtCore.Qt.WindowType.WindowContextHelpButtonHint)
+        
         # Upstream aborted init without python-vlc; Qt backend covers it now
         font = f'font: {self.app.settings["fontsize"]}pt "{self.app.settings["font"]}";'
         self.setStyleSheet(font)
         font = f'font: {self.app.settings["treefontsize"]}pt "{self.app.settings["font"]}";'
+        
         # Speakers persist in speakers.json in the project folder, like pseudonyms.json.
         # Migrates once from the old config.ini key.
         self._speakers_file_key = "project"
@@ -174,6 +203,7 @@ class DialogViewAV(QtWidgets.QDialog):
         self.ui.label_note.setToolTip(tt)
         self.ui.label_transcription.setToolTip(tt)
         self.ui.textEdit.installEventFilter(self)
+        
         # Line numbers in the transcription area.
         # Paragraph numbers via NumberBar in the .ui lineNumbers container
         self.number_bar = NumberBar(self.ui.textEdit)
@@ -184,6 +214,7 @@ class DialogViewAV(QtWidgets.QDialog):
         self.installEventFilter(self)  # for rewind, play/stop, etc
         if platform.system() in ("Windows", "Darwin"):
             self.get_waveform()  # Crashes on Fedora 40, segmentation fault with ffmpeg
+        
         # Get the transcription text and fill textedit
         self.transcription = None
         cur = self.app.conn.cursor()
@@ -252,6 +283,7 @@ class DialogViewAV(QtWidgets.QDialog):
         self.ui.pushButton_rate_down.pressed.connect(self.decrease_play_rate)
         self.ui.pushButton_rate_up.setIcon(qta.icon('mdi6.speedometer'))
         self.ui.pushButton_rate_up.pressed.connect(self.increase_play_rate)
+        
         # Search text in transcription
         self.ui.label_search_regex.setPixmap(qta.icon('mdi6.text-search').pixmap(22, 22))
         self.ui.label_case_sensitive.setPixmap(qta.icon('mdi6.format-letter-case').pixmap(22, 22))
@@ -265,6 +297,7 @@ class DialogViewAV(QtWidgets.QDialog):
         self.ui.pushButton_next.setEnabled(False)
         self.ui.lineEdit_search.textEdited.connect(self.search_for_text)
         self.ui.checkBox_case_sensitive.stateChanged.connect(self.search_for_text)
+        
         # Transcription buttons
         self.ui.pushButton_new_speaker.setIcon(qta.icon('mdi6.account-plus-outline'))
         self.ui.pushButton_new_speaker.pressed.connect(self.add_speakername)
@@ -278,6 +311,7 @@ class DialogViewAV(QtWidgets.QDialog):
         self.ui.pushButton_remove_speaker.pressed.connect(self.delete_speakernames)
         self.ui.pushButton_insert_timestamp.setIcon(qta.icon('mdi6.clock-outline'))
         self.ui.pushButton_insert_timestamp.pressed.connect(self.insert_timestamp)
+        
         # Bookmark buttons
         self.ui.pushButton_goto_bookmark.setIcon(qta.icon('mdi6.bookmark-off'))
         self.ui.pushButton_goto_bookmark.setEnabled(False)
@@ -359,6 +393,10 @@ class DialogViewAV(QtWidgets.QDialog):
             self.ui.comboBox_player.setItemData(
                 0, _("python-vlc is not installed"), QtCore.Qt.ItemDataRole.ToolTipRole)
             self.ui.comboBox_player.setCurrentIndex(1)
+            if device.tiling_wayland_compositor() is True:
+                self.ui.comboBox_player.removeItem(
+                    0 if self.app.settings.get('av_player', 'vlc') == 'qt' else 1
+                )
         else:
             self.ui.comboBox_player.setCurrentIndex(
                 1 if self.app.settings.get('av_player', 'vlc') == 'qt' else 0)
