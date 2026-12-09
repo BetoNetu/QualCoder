@@ -1,1 +1,2 @@
-- A linux env var pipeline for QC on linux
+- A linux env var pipeline for QC on linux?
+- prime-run -> from nvidia-prime worked (even without the env vars...)
