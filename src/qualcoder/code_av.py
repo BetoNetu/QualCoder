@@ -49,13 +49,6 @@ from .color_selector import TextColor, colour_ranges, show_codes_of_colour_range
 from .confirm_delete import DialogConfirmDelete
 from .context_help import open_module_help
 from .GUI.ui_dialog_code_av import Ui_Dialog_code_av
-<<<<<<< HEAD
-from .GUI.ui_dialog_link_coded import Ui_Dialog_link_coded
-from .select_linked_coded import prepare_link_dialog
-from .context_help import open_module_help
-from .helpers import NumberBar, msecs_to_hours_mins_secs, Message, ToolTipEventFilter, CodeResizeHandle, \
-    init_persistent_tree_header, ExportDirectoryPathDialog, select_file_to_save
-=======
 from .GUI.ui_dialog_link_coded import Ui_Dialog_link_coded
 from .helpers import (
     CodeResizeHandle,
@@ -67,7 +60,6 @@ from .helpers import (
     msecs_to_hours_mins_secs,
     select_file_to_save,
 )
->>>>>>> fa547b58 (First try to fix the issue, inconstant but workable)
 from .memo import DialogMemo
 from .report_attributes import DialogSelectAttributeParameters
 from .ris import Ris
