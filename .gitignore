@@ -93,3 +93,10 @@ tools/mcpb/node_modules/
 AGENTS.md
 windows_run_from_conda_*.bat
 *.code-workspace
+*.AppDir/
+log/
+*.AppImage
+*.AppImage.zsync
+*.lock
+cache/
+todo
