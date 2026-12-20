@@ -364,6 +364,7 @@ class MediaPlayer:
         try:
             sink = self.player.videoSink()
             frame = sink.videoFrame() if sink else None
+            video_widget=self.video_widget
             if frame is None or not frame.isValid():
                 return -1
             img = frame.toImage()
@@ -371,8 +372,18 @@ class MediaPlayer:
                 return -1
             return 0 if img.save(out_path, "PNG") else -1
         except Exception as err:
-            logger.warning(f"Qt snapshot failed: {err}")
-            return -1
+            logger.warning(f"Qt snapshot failed: {err}. Falling back to self.video_widget.grab(). This may return some artifacts on the image")
+            try:
+                if video_widget is None:
+                    return -1
+                video_widget_QPixmap=video_widget.grab()
+                image=video_widget_QPixmap.toImage()
+                if image.isNull():
+                    return -1
+                return 0 if img.save(out_path, "PNG") else -1    
+            except Exception as err:
+                logger.warning(f"Qt snapshot fallback also failed: {err}.")
+                return -1
 
 
 def make_vlc_instance(vlc_module):

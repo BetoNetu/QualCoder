@@ -21,6 +21,27 @@ https://qualcoder-org.github.io
 https://qualcoder.wordpress.com/
 https://qualcoder.org/
 """
+import sys
+
+from qualcoder.linux_device import device
+
+if sys.platform == "linux":
+    fedora_set=False
+    # Considering how broken Fedora is with QT and VLC, it may be best to use this
+    if device.distro is not None and device.distro.strip()[0:7] == "Fedora":
+        reason:str="user runs Fedora"
+        device.force_x11(reason)
+        device.force_glx(reason)
+        device.force_disable_ffmpeg_HWdecoding(reason)
+        fedora_set=True
+    # Nvidia GPUs are really annoying on linux because NVidia
+    # hates linux users https://www.youtube.com/watch?v=iYWzMvlj2RQ
+    if device.gpu_vendor == "NVIDIA":
+        reason="user has a Nvidia GPU"
+        if fedora_set is False:
+            device.force_x11(reason)
+            device.force_disable_ffmpeg_HWdecoding(reason)
+        device.force_glx(reason)
 
 import base64
 import datetime
@@ -29,20 +50,9 @@ import html
 import logging
 import multiprocessing
 import os
-
-# 1. Select the X11 (XWayland) platform backend
-os.environ["QT_QPA_PLATFORM"] = "xcb"
-
-# 2. Within that xcb backend, force the use of EGL for OpenGL
-os.environ["QT_XCB_GL_INTEGRATION"] = "glx"
-
-# 3. (Recommended) Keep software decoding to avoid the FFmpeg CUDA probe
-os.environ["QT_FFMPEG_DECODING_HW_DEVICE_TYPES"] = ""
-
 import platform
 import shutil
 import sqlite3
-import sys
 import traceback
 import webbrowser
 from logging.handlers import RotatingFileHandler
@@ -119,7 +129,11 @@ from qualcoder.journals import JID_COLUMN, DialogJournals
 from qualcoder.main_tab_rail import MainTabRail
 from qualcoder.manage_files import DialogManageFiles
 from qualcoder.manage_links import DialogManageLinks
-from qualcoder.manage_memos import DialogManageMemos, MEMO_OWNER_TABLES, delete_orphan_memo_links
+from qualcoder.manage_memos import (
+    MEMO_OWNER_TABLES,
+    DialogManageMemos,
+    delete_orphan_memo_links,
+)
 from qualcoder.manage_references import DialogReferenceManager
 from qualcoder.manage_segment_links import DialogManageSegmentLinks
 from qualcoder.memo import DialogMemo, mark_links_to_deleted_segments

@@ -20,7 +20,6 @@ https://qualcoder.wordpress.com/
 https://qualcoder-org.github.io
 https://qualcoder.org/
 """
-
 import datetime
 import json
 import logging
@@ -59,24 +58,20 @@ from .view_av_waveform import (
 
 # If VLC not installed, it will not crash
 vlc = None
-
 from .media_player_qt import MediaInstance as QtMediaInstance
 from .media_player_qt import make_vlc_instance
 
-_dummy= None # so linters like ruff don't complain about unformated import block
+logger = logging.getLogger(__name__)
+from .linux_device import device
 
-# Guard clause for not importing vlc into Devices with tiling window managers
-from .importables.importable_linux import LinuxOnlyChecks
-
-device=LinuxOnlyChecks()
-
-if device.tiling_wayland_compositor() is False:
+if device.tiling_compositor is not True and \
+device.QT_QPA_PLATFORM is not None and \
+device.QT_QPA_PLATFORM.lower() != "wayland" and \
+not (isinstance(device.distro,str) and device.distro.strip()[0:7] ==  "Fedora"):
     try:
         import vlc
     except (FileNotFoundError,OSError,ImportError,ModuleNotFoundError) as e:  # python-vlc missing: Qt backend takes over, no console noise
         logging.getLogger(__name__).debug(f"python-vlc unavailable: {e}")
-else:
-    logger = logging.getLogger(__name__).debug("User is using a Tiling pure Wayland Window Compositor")
 
 class DialogViewAV(QtWidgets.QDialog):
     """View Audio and Video using VLC. View and edit displayed memo.
@@ -388,12 +383,18 @@ class DialogViewAV(QtWidgets.QDialog):
         # Player backend combo (VLC / Qt)
         self.ui.comboBox_player.addItems(["VLC", "Qt"])
         if vlc is None:
-            # python-vlc not installed: the VLC entry cannot be selected at all
+            if device.tiling_compositor:
+                # VLC is disabled for tiling waylando compositors
+                reason = _("VLC is disabled on tiling Wayland compositors. "
+                "The Qt player is used instead.")
+            else:
+                # python-vlc not installed: the VLC entry cannot be selected at all
+                reason = _("python-vlc is not installed")
             self.ui.comboBox_player.model().item(0).setEnabled(False)
             self.ui.comboBox_player.setItemData(
-                0, _("python-vlc is not installed"), QtCore.Qt.ItemDataRole.ToolTipRole)
+                0, reason, QtCore.Qt.ItemDataRole.ToolTipRole)
             self.ui.comboBox_player.setCurrentIndex(1)
-            if device.tiling_wayland_compositor() is True:
+            if device.tiling_compositor is True or vlc is None:
                 self.ui.comboBox_player.removeItem(
                     0 if self.app.settings.get('av_player', 'vlc') == 'qt' else 1
                 )
@@ -435,7 +436,11 @@ class DialogViewAV(QtWidgets.QDialog):
         # Frame goes native lazily (winId() in _set_video_output, VLC only);
         # the guard keeps ancestors alien
         self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
-        if not hasattr(self.mediaplayer, 'set_video_host'):
+        if not hasattr(self.mediaplayer, 'set_video_host') or \
+        (self.app.settings.get('av_player', 'vlc') != 'qt' and \
+        vlc is not None and not \
+        device.is_native_wayland()
+        ):
             # VLC backend: realize the native window pre-show so the layout pass positions it
             self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_NativeWindow, True)
         self.ui.pushButton_detach.setIcon(qta.icon('mdi6.open-in-new'))
@@ -541,7 +546,9 @@ class DialogViewAV(QtWidgets.QDialog):
             wh.setGeometry(QtCore.QRect(top_left, target.size()))
         system = platform.system()
         if system == "Linux":
-            self.mediaplayer.set_xwindow(winid)
+            if device.system_wayland is False or \
+            not device.is_native_wayland():
+                self.mediaplayer.set_xwindow(winid)
         elif system == "Windows":
             self.mediaplayer.set_hwnd(winid)
         elif system == "Darwin":
@@ -565,7 +572,7 @@ class DialogViewAV(QtWidgets.QDialog):
         old_mp = getattr(self, 'mediaplayer', None)
         try:
             if old_mp is not None:
-                if type(old_mp).__module__.endswith('media_player_qt'):
+                if type(old_mp).__module__.endswith('media_player_qt') or hasattr(old_mp, 'set_video_host'):
                     old_mp.release()
                 else:
                     old_mp.set_media(None)
@@ -575,17 +582,26 @@ class DialogViewAV(QtWidgets.QDialog):
                     elif system == "Darwin":
                         old_mp.set_nsobject(0)
                     else:
-                        old_mp.set_xwindow(0)
+                        if device.system_wayland is False or \
+                        not device.is_native_wayland():
+                            old_mp.set_xwindow(0)
                     # release() also destroys the vout window (else it lingers frozen on screen)
                     old_mp.release()
-        except Exception:
-            pass
+        except Exception as err:
+            logging.getLogger(__name__).error(err)
+
         try:
             if wanted == 'qt':
                 new_instance = QtMediaInstance()
             else:
                 if vlc is None:
-                    raise NameError("python-vlc not installed")
+                    if device.tiling_compositor:
+                        reason_str="VLC is disabled on tiling Wayland compositors.\nThe Qt player is used instead"
+                    elif device.distro is not None and device.distro.strip()[0:7] == "Fedora":
+                        reason_str="VLC is disabled on Fedora.\nThe Qt player is used instead"
+                    else:
+                        reason_str="python-vlc not installed"
+                    raise NameError(f"{reason_str}")
                 new_instance = make_vlc_instance(vlc)
                 if new_instance is None:
                     raise NameError("libvlc not available")
@@ -622,8 +638,17 @@ class DialogViewAV(QtWidgets.QDialog):
         """ Move VLC's video to the current target window. VLC binds the output when the video
         output is created, so we briefly restart playback at the same position to recreate it
         on the new window. """
+
         mp = self.mediaplayer
         if mp is None or mp.get_media() is None:
+            self._set_video_output()
+            return
+        if hasattr(mp, 'set_video_host'):
+            # Qt backend: reparenting the QVideoWidget is enough; no restart needed
+            self._set_video_output()
+            return
+        # VLC path: keep the stop/play cycle
+        if mp.get_media() is None:
             self._set_video_output()
             return
         was_playing = mp.is_playing()
@@ -1079,7 +1104,7 @@ class DialogViewAV(QtWidgets.QDialog):
         ms, duration = pending
         self._vlc_seek_pending = None
         mp = self.mediaplayer
-        if mp is None or type(mp).__module__.endswith('media_player_qt'):
+        if mp is None or type(mp).__module__.endswith('media_player_qt') or hasattr(mp, 'set_video_host'):
             return
         self._vlc_target_ms = ms
         self._vlc_last_seek_at = time.monotonic()

@@ -79,21 +79,18 @@ vlc = None
 from .media_player_qt import MediaInstance as QtMediaInstance
 from .media_player_qt import make_vlc_instance
 
-_dummy= None # so linters like ruff don't complain about unformated import block
+logger = logging.getLogger(__name__)
+# Guard clause for not importing vlc into Devices with tiling window managers and Fedora
+from qualcoder.linux_device import device
 
-# Guard clause for not importing vlc into Devices with tiling window managers
-from .importables.importable_linux import LinuxOnlyChecks
-
-device=LinuxOnlyChecks()
-
-if device.tiling_wayland_compositor() is False:
+if device.tiling_compositor is not True and \
+device.QT_QPA_PLATFORM is not None and \
+device.QT_QPA_PLATFORM.lower() != "wayland" and \
+not (isinstance(device.distro,str) and device.distro.strip()[0:7] ==  "Fedora"):
     try:
         import vlc
     except (FileNotFoundError,OSError,ImportError,ModuleNotFoundError) as e:  # python-vlc missing: Qt backend takes over, no console noise
         logging.getLogger(__name__).debug(f"python-vlc unavailable: {e}")
-else:
-    logger = logging.getLogger(__name__).debug("User is using a Tiling pure Wayland Window Compositor")
-
 
 class DialogCodeAV(QtWidgets.QDialog):
     """ View and code audio and video segments.
@@ -129,8 +126,11 @@ class DialogCodeAV(QtWidgets.QDialog):
 
         # Segment variables
         self.segments = []
-        self.segment = {'start': None, 'end': None, 'start_msecs': None, 'end_msecs': None, 'memo': "", 'important': 0,
-                        'seltext': ""}
+        self.segment = {
+            'start': None, 'end': None, 'start_msecs': None,
+            'end_msecs': None, 'memo': "", 'important': 0,
+            'seltext': ""
+        }
         self.play_segment_end = None  # End msecs of a segment that is played
         self.media_duration_text = ""
         self.segment_for_text = None  # When linking segment to text
@@ -363,12 +363,20 @@ class DialogCodeAV(QtWidgets.QDialog):
         # Player backend combo (VLC / Qt), takes effect on the next media load
         self.ui.comboBox_player.addItems(["VLC", "Qt"])
         if vlc is None:
-            # python-vlc not installed: the VLC entry cannot be selected at all
+            if device.tiling_compositor:
+                # VLC is disabled for tiling waylando compositors
+                reason = _("VLC is disabled on tiling Wayland compositors. "
+                           "The Qt player is used instead.")
+            else:
+                # python-vlc not installed: the VLC entry cannot be selected at all
+                reason = _("python-vlc is not installed")
             self.ui.comboBox_player.model().item(0).setEnabled(False)
             self.ui.comboBox_player.setItemData(
-                0, _("python-vlc is not installed"), QtCore.Qt.ItemDataRole.ToolTipRole)
+                0, reason, QtCore.Qt.ItemDataRole.ToolTipRole)
             self.ui.comboBox_player.setCurrentIndex(1)
-            if device.tiling_wayland_compositor() is True:
+            if device.tiling_compositor is True  \
+            or (device.distro is not None and device.distro.strip()[0:7] == "Fedora") \
+            or vlc is None:
                 self.ui.comboBox_player.removeItem(
                     0 if self.app.settings.get('av_player', 'vlc') == 'qt' else 1
                 )
@@ -897,7 +905,9 @@ class DialogCodeAV(QtWidgets.QDialog):
             wh.setGeometry(QtCore.QRect(top_left, target.size()))
         system = platform.system()
         if system == "Linux":
-            self.mediaplayer.set_xwindow(winid)
+            if device.system_wayland is False or \
+            not device.is_native_wayland():
+                self.mediaplayer.set_xwindow(winid)
         elif system == "Windows":
             self.mediaplayer.set_hwnd(winid)
         elif system == "Darwin":
@@ -1623,7 +1633,7 @@ class DialogCodeAV(QtWidgets.QDialog):
         old_mp = getattr(self, 'mediaplayer', None)
         try:
             if old_mp is not None:
-                if type(old_mp).__module__.endswith('media_player_qt'):
+                if type(old_mp).__module__.endswith('media_player_qt') or hasattr(old_mp, 'set_video_host'):
                     old_mp.release()
                 else:
                     old_mp.set_media(None)
@@ -1633,17 +1643,25 @@ class DialogCodeAV(QtWidgets.QDialog):
                     elif system == "Darwin":
                         old_mp.set_nsobject(0)
                     else:
-                        old_mp.set_xwindow(0)
+                        if device.system_wayland is False or \
+                        not device.is_native_wayland():
+                            old_mp.set_xwindow(0)
                     # release() also destroys the vout window (else it lingers frozen on screen)
                     old_mp.release()
-        except Exception:
-            pass
+        except Exception as err:
+            logger.error(err)
         try:
             if wanted == 'qt':
                 new_instance = QtMediaInstance()
             else:
                 if vlc is None:
-                    raise NameError("python-vlc not installed")
+                    if device.tiling_compositor:
+                        reason_str="VLC is disabled on tiling Wayland compositors.\nThe Qt player is used instead"
+                    elif device.distro is not None and device.distro.strip()[0:7] == "Fedora":
+                        reason_str="VLC is disabled on Fedora.\nThe Qt player is used instead"
+                    else:
+                        reason_str="python-vlc not installed"
+                    raise NameError(f"{reason_str}")
                 new_instance = make_vlc_instance(vlc)
                 if new_instance is None:
                     raise NameError("libvlc not available")
@@ -2319,7 +2337,7 @@ class DialogCodeAV(QtWidgets.QDialog):
         ms, duration = pending
         self._vlc_seek_pending = None
         mp = self.mediaplayer
-        if mp is None or type(mp).__module__.endswith('media_player_qt'):
+        if mp is None or type(mp).__module__.endswith('media_player_qt') or hasattr(mp, 'set_video_host'):
             return
         self._vlc_target_ms = ms
         self._vlc_last_seek_at = time.monotonic()
