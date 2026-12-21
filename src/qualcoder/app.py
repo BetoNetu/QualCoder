@@ -1,4 +1,3 @@
-#!/usr/bin/python
 # -*- coding: utf-8 -*-
 
 """
@@ -36,12 +35,12 @@ import webbrowser
 import zipfile
 from copy import copy
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from qualcoder.ai_mcp_server import AiMcpServer
 from qualcoder.ai_llm import get_default_ai_models, update_ai_models
+from qualcoder.ai_mcp_server import AiMcpServer
 from qualcoder.ai_runtime import (
     AI_DISABLED,
     AI_INITIALIZING,
@@ -51,11 +50,88 @@ from qualcoder.ai_runtime import (
     VECTORSTORE_UNLOADED,
     vectorstore_required,
 )
-from qualcoder.helpers import get_default_user_directory, Message
+from qualcoder.helpers import Message, get_default_user_directory
 from qualcoder.speakers import speaker_coder_name
+
 from .themes import AI_RESPONSE_COLORS, normalize_theme, palette_is_dark, theme_palette
 
+#(self\.|qc_)config(home|path|_\S*)? -> regex seacrh
 qc_config_folder = Path('~').expanduser() / '.qualcoder'
+r"""
+## What
+
+**Configs**
+
+config.ini
+
+---
+
+## Paths
+Linux: ~/.config/qualcoder
+Win: C:\Users\\User\\\.qualcoder
+Mac: ~/.qualcoder
+"""
+font_dir = qc_config_folder
+r"""
+## What
+
+**Programm local assets**
+
+*.ttf
+
+---
+
+## Paths
+Linux: ~/.local/state/qualcoder
+Win: C:\Users\\User\\\.qualcoder
+Mac: ~/.qualcoder
+"""
+qc_var_folder = qc_config_folder
+r"""
+## What
+
+**Variable Files**
+
+QualCoder.log
+recent_project.txt
+
+---
+
+## Paths
+Linux: ~/.local/state/qualcoder
+Win: C:\Users\\User\\\.qualcoder
+Mac: ~/.qualcoder
+"""
+
+if sys.platform == 'linux':
+    from .linux import linux_font_dir, linux_qc_config_folder, linux_qc_var_folder
+    # -----
+    # Dirs
+    # -----
+    # font_dir = ~/.local/state/qualcoder/
+    # qc_config_folder = ~/.config/qualCoder
+    # qc_var_folder = ~/.var/qualcoder
+    # 
+    # ---
+    # Explanation
+    # ---
+    # On linux it is standart to have the so called dotfiles
+    # (configs, logs, fonts, etc) located on different places
+    # depending on the type of files:
+    # 
+    # Usually:
+    # 
+    # config files -> ~/.config/appname
+    # logs and other changing folders -> ~/.var/appname
+    # 
+    # For app specific fonts this can varies, but it is usally
+    # put on ~/.local/share/appname/fonts/ or /usr/share/fonts
+    # but the latter may result in permission issues
+    
+    qc_config_folder=linux_qc_config_folder
+    font_dir = linux_font_dir
+    qc_var_folder = linux_qc_var_folder
+
 logger = logging.getLogger(__name__)
 BUILTIN_LANGUAGE_LABELS = [
     ("de", "Deutsch"),
@@ -111,7 +187,7 @@ class ProjectEventBus(QtCore.QObject):
 
 
 
-class App(object):
+class App:
     """ General methods for loading settings and recent project stored in .qualcoder folder.
     Savable settings does not contain project name, project path or db connection.
     """
@@ -132,7 +208,7 @@ class App(object):
         self.userhome = str(Path('~').expanduser())
         self.confighome = str(qc_config_folder)
         self.configpath = str(qc_config_folder / 'config.ini')
-        self.persist_path = str(qc_config_folder / 'recent_projects.txt')
+        self.persist_path = str(qc_var_folder / 'recent_projects.txt')
         self.pending_ai_model_upgrade_offer = None
         self.ai_runtime_error = ""
         self.settings, self.ai_models = self.load_settings()
@@ -164,7 +240,7 @@ class App(object):
             return AI_INITIALIZING
         return self.ai.get_status()
 
-    def _active_vectorstore(self) -> Optional[Any]:
+    def _active_vectorstore(self) -> Any | None:
         """Return the shared vectorstore when a configured consumer needs it."""
 
         if not vectorstore_required(self):
@@ -172,7 +248,7 @@ class App(object):
         return self.vectorstore
 
     def vectorstore_import_document(
-            self, source_id: int, source_name: str, text: Optional[str]) -> None:
+            self, source_id: int, source_name: str, text: str | None) -> None:
         """Queue one changed source document for indexing when search is active.
 
         Args:
@@ -354,20 +430,20 @@ class App(object):
             for entry in QtCore.QLocale.system().uiLanguages():
                 if entry:
                     candidates.append(entry)
-        except Exception:
-            pass
+        except Exception as err:
+            logger.error(err)
         try:
             locale_name = QtCore.QLocale.system().name()
             if locale_name:
                 candidates.append(locale_name)
-        except Exception:
-            pass
+        except Exception as err:
+            logger.error(err)
         try:
             default_locale = py_locale.getdefaultlocale()[0]
             if default_locale:
                 candidates.append(default_locale)
-        except Exception:
-            pass
+        except Exception as err:
+            logger.error(err)
 
         seen = set()
         for candidate in candidates:
@@ -874,14 +950,14 @@ class App(object):
         with open(self.configpath, 'w', encoding='utf-8') as configfile:
             config.write(configfile)
 
-    def _load_config_ini(self):
+    def _load_config_ini(self)->tuple[dict,list]:
         """ load config settings, and convert some to Integer or Boolean. """
 
         config = configparser.ConfigParser()
         try:
             config.read(self.configpath, 'utf-8')
             default = config['DEFAULT']
-            result = dict(default)
+            result:dict[str,Any] = dict(default)
         except UnicodeDecodeError as err:
             logger.warning(f"_load_config_init, character decoding error: {err}")
             print(f"Could not load config.ini\n{err}")
@@ -1150,8 +1226,8 @@ class App(object):
     def load_settings(self):
         result, ai_models = self._load_config_ini()
         # Check keys
-        if (not len(result) or 'codername' not in result.keys() or 'stylesheet' not in result.keys() or
-                'speakernameformat' not in result.keys()):
+        if (not len(result) or 'codername' not in result or 'stylesheet' not in result or
+        'speakernameformat' not in result):
             # create default:
             ai_models = get_default_ai_models()
             self.write_config_ini(self.default_settings, ai_models)

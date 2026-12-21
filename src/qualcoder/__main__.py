@@ -1,4 +1,3 @@
-#!/usr/bin/python
 # -*- coding: utf-8 -*-
 
 """
@@ -27,17 +26,16 @@ import datetime
 import gettext
 import html
 import logging
-from logging.handlers import RotatingFileHandler
 import multiprocessing
 import os
-from pathlib import Path
-import platform
 import shutil
 import sqlite3
 import sys
 import traceback
-from typing import Any, Optional
 import webbrowser
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from typing import Any
 
 if __name__ == "__main__":
     # Handle frozen child processes and stdio before importing the GUI.
@@ -50,20 +48,20 @@ if __name__ == "__main__":
 # outlive the Qt window in frozen macOS builds and crash during QApplication teardown.
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
-from PyQt6 import QtCore, QtGui, QtWidgets
 import qtawesome as qta
-from qualcoder.app import App
+from PyQt6 import QtCore, QtGui, QtWidgets
+
 from qualcoder.ai_runtime import (
     AI_DISABLED,
     AI_FAILED,
     AI_INITIALIZING,
     AI_LOADING,
     AI_READY,
-    AiImportThread,
     VECTORSTORE_DISABLED,
     VECTORSTORE_FAILED,
     VECTORSTORE_LOADING,
     VECTORSTORE_UNLOADED,
+    AiImportThread,
     VectorstoreImportThread,
     ai_runtime_ready,
     ensure_ai_loaded,
@@ -71,52 +69,74 @@ from qualcoder.ai_runtime import (
     show_ai_runtime_not_ready,
     vectorstore_required,
 )
-from qualcoder.error_dlg import qt_exception_hook
-from qualcoder.external_mcp import ExternalMcpController
+from qualcoder.app import App
 from qualcoder.attributes import DialogManageAttributes
 from qualcoder.cases import DialogCases
 from qualcoder.code_av import DialogCodeAV
 from qualcoder.code_color_scheme import DialogCodeColorScheme
 from qualcoder.code_organiser import CodeOrganiser
-from qualcoder.code_text import DialogCodeText
 from qualcoder.code_pdf import DialogCodePdf
+from qualcoder.code_text import DialogCodeText
 from qualcoder.codebook import Codebook, ImportPlainTextCodes
 from qualcoder.coder_names import DialogCoderNames
 from qualcoder.context_help import ContextHelp
+from qualcoder.dialog_text_stats import DialogTextStats
+from qualcoder.error_dlg import qt_exception_hook
+from qualcoder.external_mcp import ExternalMcpController
 from qualcoder.GUI.base64_droidsansmono_helper import DroidSansMono
 from qualcoder.GUI.base64_notosans_helper import NotoSans
 from qualcoder.GUI.ui_main import Ui_MainWindow
-from qualcoder.helpers import ComboWheelGuard, ElidedLabel, get_default_user_directory, Message
+from qualcoder.helpers import (
+    ComboWheelGuard,
+    ElidedLabel,
+    Message,
+    get_default_user_directory,
+)
 from qualcoder.import_survey import DialogImportSurvey
-from qualcoder.information import DialogInformation, menu_shortcuts_display, coding_shortcuts_display
-from qualcoder.information import project_tab_info, manage_tab_info, coding_tab_info, reports_tab_info, render_tab_info_markdown
-from qualcoder.journals import DialogJournals, JID_COLUMN
+from qualcoder.information import (
+    DialogInformation,
+    coding_shortcuts_display,
+    coding_tab_info,
+    manage_tab_info,
+    menu_shortcuts_display,
+    project_tab_info,
+    render_tab_info_markdown,
+    reports_tab_info,
+)
+from qualcoder.journals import JID_COLUMN, DialogJournals
 from qualcoder.main_tab_rail import MainTabRail
-from qualcoder.recent_projects_delegate import RecentProjectDelegate, DATE_ROLE, PATH_ROLE
 from qualcoder.manage_files import DialogManageFiles
 from qualcoder.manage_links import DialogManageLinks
-from qualcoder.manage_memos import DialogManageMemos, MEMO_OWNER_TABLES, delete_orphan_memo_links
+from qualcoder.manage_memos import (
+    MEMO_OWNER_TABLES,
+    DialogManageMemos,
+    delete_orphan_memo_links,
+)
 from qualcoder.manage_references import DialogReferenceManager
 from qualcoder.manage_segment_links import DialogManageSegmentLinks
 from qualcoder.memo import DialogMemo, mark_links_to_deleted_segments
+from qualcoder.recent_projects_delegate import (
+    DATE_ROLE,
+    PATH_ROLE,
+    RecentProjectDelegate,
+)
 from qualcoder.refi import RefiExport, RefiImport
-from qualcoder.reports import DialogReportCoderComparisons, DialogReportCodeFrequencies
 from qualcoder.report_code_summary import DialogReportCodeSummary
-from qualcoder.report_compare_coder_file import DialogCompareCoderByFile
-from qualcoder.report_comparison_table import DialogReportComparisonTable
 from qualcoder.report_codes import DialogReportCodes
 from qualcoder.report_codes_by_segments import DialogCodesBySegments
+from qualcoder.report_compare_coder_file import DialogCompareCoderByFile
+from qualcoder.report_comparison_table import DialogReportComparisonTable
 from qualcoder.report_cooccurrence import DialogReportCooccurrence
-from qualcoder.report_file_summary import DialogReportFileSummary
 from qualcoder.report_exact_matches import DialogReportExactTextMatches
+from qualcoder.report_file_summary import DialogReportFileSummary
 from qualcoder.report_relations import DialogReportRelations
 from qualcoder.report_sql import DialogSQL
-from qualcoder.dialog_text_stats import DialogTextStats
+from qualcoder.reports import DialogReportCodeFrequencies, DialogReportCoderComparisons
 from qualcoder.rqda import RqdaImport
 from qualcoder.settings import DialogSettings
+from qualcoder.sonal_import import SonalImport
 from qualcoder.special_functions import DialogSpecialFunctions
 from qualcoder.taguette_import import TaguetteImport
-from qualcoder.sonal_import import SonalImport
 from qualcoder.view_charts import ViewCharts
 from qualcoder.view_graph import ViewGraph
 from qualcoder.view_image import DialogCodeImage
@@ -129,14 +149,107 @@ except Exception as e:  # python-vlc missing: Qt backend takes over, no console 
     logging.getLogger(__name__).debug(f"python-vlc unavailable: {e}")
 
 qc_config_folder = Path('~').expanduser() / '.qualcoder'
+r"""
+## What
+
+**Configs**
+
+config.ini
+
+---
+
+## Paths
+Linux: ~/.config/qualcoder
+Win: C:\Users\\User\\\.qualcoder
+Mac: ~/.qualcoder
+"""
+font_dir = qc_config_folder
+r"""
+## What
+
+**Programm local assets**
+
+*.ttf
+
+---
+
+## Paths
+Linux: ~/.local/state/qualcoder
+Win: C:\Users\\User\\\.qualcoder
+Mac: ~/.qualcoder
+"""
+qc_var_folder = qc_config_folder
+r"""
+## What
+
+**Variable Files**
+
+QualCoder.log
+recent_project.txt
+
+---
+
+## Paths
+Linux: ~/.local/state/qualcoder
+Win: C:\Users\\User\\\.qualcoder
+Mac: ~/.qualcoder
+"""
+
+if sys.platform == 'linux':
+    from .linux import linux_font_dir, linux_qc_config_folder, linux_qc_var_folder
+    # -----
+    # Dirs
+    # -----
+    # font_dir = ~/.local/state/qualcoder/
+    # qc_config_folder = ~/.config/qualCoder
+    # qc_var_folder = ~/.var/qualcoder
+    # 
+    # ---
+    # Explanation
+    # ---
+    # On linux it is standart to have the so called dotfiles
+    # (configs, logs, fonts, etc) located on different places
+    # depending on the type of files:
+    # 
+    # Usually:
+    # 
+    # config files -> ~/.config/appname
+    # logs and other changing folders -> ~/.var/appname
+    # 
+    # For app specific fonts this can varies, but it is usally
+    # put on ~/.local/share/appname/fonts/ or /usr/share/fonts
+    # but the latter may result in permission issues
+    
+    qc_config_folder=linux_qc_config_folder
+    font_dir = linux_font_dir
+    qc_var_folder = linux_qc_var_folder
+
+    if not font_dir.exists():
+        try:
+            font_dir.mkdir(exist_ok=True, parents=True)
+        except Exception as e:
+            print(f"Cannot create {font_dir} folder.\n{e}")
+            raise
+
+    if not qc_var_folder.exists():
+        try:
+            qc_var_folder.mkdir(exist_ok=True, parents=True)
+        except Exception as e:
+            print(f"Cannot create {qc_var_folder} folder.\n{e}")
+            raise
 
 if not qc_config_folder.exists():
     try:
-        qc_config_folder.mkdir(exist_ok=True)
+        qc_config_folder.mkdir(exist_ok=True, parents=True)
     except Exception as e:
-        print(f"Cannot create .qualcoder folder.\n{e}")
+        print(f"Cannot create {qc_config_folder} folder.\n{e}")
         raise
-logfile = qc_config_folder / 'QualCoder.log'
+
+if sys.platform == 'linux':
+    from .linux import migrate_old_config
+    migrate_old_config(qc_config_folder,qc_var_folder,font_dir)
+
+logfile = qc_var_folder / 'QualCoder.log'
 log_maxBytes = 500000  # 500 KB: max length of the logfile before old entries are discarded
 # Hack for Windows 10 PermissionError that stops the rotating file handler, will produce massive files.
 try:
@@ -511,7 +624,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.ui.textEdit.append(_("AI: Components could not be loaded. See the log for details."))
 
     def load_ai_runtime_modal(
-            self, title: str, parent: Optional[QtWidgets.QWidget] = None) -> bool:
+            self, title: str, parent: QtWidgets.QWidget | None = None) -> bool:
         """Load AI packages in the background while displaying a modal step."""
 
         if ai_runtime_ready(self.app):
@@ -765,7 +878,7 @@ Click "Yes" to start now.')
     def _use_placeholder_menu_links_as_actions(self):
         """Return True when native menus cannot be shown reliably in the window."""
 
-        return platform.system() == "Darwin" and self.ui.menubar.isNativeMenuBar()
+        return sys.platform == "darwin" and self.ui.menubar.isNativeMenuBar()
 
     def handle_placeholder_link(self, url):
         """Open external links or dispatch custom qualcoder:// menu links."""
@@ -1487,7 +1600,7 @@ Click "Yes" to start now.')
             row["detail"].setStyleSheet(f"color: {colors.get('secondary')};")
 
     @staticmethod
-    def format_activity_date(date_text: Optional[str]) -> str:
+    def format_activity_date(date_text: str | None) -> str:
         """Short date for the recent activity list: today, yesterday or the date."""
 
         try:
@@ -1501,14 +1614,14 @@ Click "Yes" to start now.')
             return _("yesterday {0}").format(moment.strftime("%H:%M"))
         return moment.strftime("%Y-%m-%d %H:%M")
 
-    def collect_recent_activity(self) -> dict[str, tuple[str, str, Any, Optional[str]]]:
+    def collect_recent_activity(self) -> dict[str, tuple[str, str, Any, str | None]]:
         """Find where the current coder left off: last coding, bookmarks, last journal and AI chat."""
 
         cur = self.app.conn.cursor()
         coder = self.app.settings['codername']
         activity = {}
 
-        def source_name(file_id: int) -> Optional[str]:
+        def source_name(file_id: int) -> str | None:
             cur.execute("select name from source where id=?", [file_id])
             res = cur.fetchone()
             return res[0] if res else None
@@ -1544,7 +1657,7 @@ Click "Yes" to start now.')
             activity["ai_chat"] = (chat[1], detail, chat[0], chat[2])
         return activity
 
-    def last_ai_chat(self) -> Optional[tuple[int, str, Optional[str]]]:
+    def last_ai_chat(self) -> tuple[int, str, str | None] | None:
         """Return the latest AI chat, using its creation date for undated messages."""
 
         if self.app.settings.get('ai_enable', 'False') != 'True':
@@ -1574,7 +1687,7 @@ Click "Yes" to start now.')
             name = self.ai_chat_window._display_chat_name(res[1], res[2])
         return res[0], name or _("AI chat"), res[3]
 
-    def show_recent_activity(self, activity: dict[str, tuple[str, str, Any, Optional[str]]]) -> None:
+    def show_recent_activity(self, activity: dict[str, tuple[str, str, Any, str | None]]) -> None:
         """Fill and sort activity rows by date, placing undated entries last.
 
         Args:
@@ -1646,7 +1759,7 @@ Click "Yes" to start now.')
             destination = self.ai_chat_window
         self.focus_project_navigation_destination(destination)
 
-    def focus_project_navigation_destination(self, destination: Optional[QtWidgets.QWidget]) -> None:
+    def focus_project_navigation_destination(self, destination: QtWidgets.QWidget | None) -> None:
         """Focus opened content, keeping any child that already has focus.
 
         Args:
@@ -1837,11 +1950,11 @@ Click "Yes" to start now.')
             event_type = event.type()
             if event_type == QtCore.QEvent.Type.MouseButtonRelease:
                 if (event.button() == QtCore.Qt.MouseButton.LeftButton
-                        and watched.rect().contains(event.position().toPoint())):
+                and watched.rect().contains(event.position().toPoint())):
                     handler()
                     return True
-            elif event_type == QtCore.QEvent.Type.KeyPress:
-                if event.key() in (QtCore.Qt.Key.Key_Return, QtCore.Qt.Key.Key_Enter, QtCore.Qt.Key.Key_Space):
+            elif event_type == QtCore.QEvent.Type.KeyPress and \
+            event.key() in (QtCore.Qt.Key.Key_Return, QtCore.Qt.Key.Key_Enter, QtCore.Qt.Key.Key_Space):
                     handler()
                     return True
         return super().eventFilter(watched, event)
@@ -1893,7 +2006,7 @@ Click "Yes" to start now.')
         self.project_summary_report()
 
     def fill_recent_projects_menu_actions(self):
-        """ Get the recent projects from the .qualcoder txt file.
+        """ Get the recent projects from the recent_projects.txt file.
         Add up to five recent projects to the menu. """
 
         self.recent_projects = self.app.read_previous_project_paths()
@@ -2419,9 +2532,9 @@ Click "Yes" to start now.')
             except RuntimeError:
                 pass
 
-    def text_coding(self, task: str = 'documents', doc_id: Optional[int] = None,
+    def text_coding(self, task: str = 'documents', doc_id: int | None = None,
                     doc_sel_start: int = 0, doc_sel_end: int = 0,
-                    doc_ids: Optional[list[int]] = None) -> None:
+                    doc_ids: list[int] | None = None) -> None:
         """Show text coding, reusing the open dialog to preserve its context.
 
         Args:
@@ -3079,7 +3192,7 @@ Click "Yes" to start now.')
         """ Export the codebook as .qdc
         Follows the REFI standard version 1.0. https://www.qdasoftware.org/
         """
-        #
+        
         RefiExport(self.app, self.ui.textEdit, "codebook")
 
     def refi_codebook_import(self):
@@ -3291,7 +3404,7 @@ Click "Yes" to start now.')
         directory = self.app.settings['directory']
         if directory == "":
             directory = get_default_user_directory()
-        project_path, ok = QtWidgets.QFileDialog.getSaveFileName(self, _("Enter project name"), directory)
+        project_path, ok = QtWidgets.QFileDialog.getSaveFileName(self, _("Enter project name"), directory)  # noqa: RUF059
         if project_path == "":
             Message(self.app, _("Project"), _("No project created."), "critical").exec()
             return False
@@ -3462,15 +3575,15 @@ Click "Yes" to start now.')
             self.clear_tab_widgets(tab_widget, show_placeholder=True)
         return self.app.project_name != ""
 
-    def change_settings(self, section: Optional[str] = None, enable_ai: bool = False) -> None:
+    def change_settings(self, section: str | None = None, enable_ai: bool = False) -> None:
         """Change settings, closing other dialogs if coder names change.
 
         Args:
             section: 'AI' or 'advanced AI' scrolls to the requested AI settings.
             enable_ai: Whether to enable AI in the settings dialog.
         """
-        if (enable_ai or self.app.settings['ai_enable'] == 'True') and not ai_runtime_ready(self.app):
-            if not self.load_ai_runtime_modal(_("AI Settings")):
+        if ((enable_ai or self.app.settings['ai_enable'] == 'True') and not ai_runtime_ready(self.app)) \
+        and not self.load_ai_runtime_modal(_("AI Settings")):
                 return
         current_coder = self.app.settings['codername']
         ui = DialogSettings(
@@ -3883,7 +3996,7 @@ Click "Yes" to start now.')
         try:
             cur.execute("select pdf_page from code_image")
         except sqlite3.OperationalError:
-            cur.execute('ALTER TABLE code_image ADD pdf_page integer')  #
+            cur.execute('ALTER TABLE code_image ADD pdf_page integer')
             cur.execute('update project set databaseversion="v10", about=?', [self.app.version])
             self.app.conn.commit()
             self.ui.textEdit.append(_("Updating database to version") + " v10")
@@ -3891,7 +4004,7 @@ Click "Yes" to start now.')
         try:
             cur.execute("select pdf_page from gr_pix_item")
         except sqlite3.OperationalError:
-            cur.execute('ALTER TABLE gr_pix_item ADD pdf_page integer')  #
+            cur.execute('ALTER TABLE gr_pix_item ADD pdf_page integer')
             cur.execute('update project set databaseversion="v11", about=?', [self.app.version])
             self.app.conn.commit()
             self.ui.textEdit.append(_("Updating database to version") + " v11")
@@ -4097,8 +4210,8 @@ Click "Yes" to start now.')
         self.app.conn.commit()
         
         # Fix missing folders within QualCoder project. Otherwise, will cause import errors.
-        span = '<span style="color:red">'
-        end_span = "</span>"
+        span = '<span style="color:red">'  # noqa: F841
+        end_span = "</span>"  # noqa: F841
         documents_folder = Path(self.app.project_path) / "documents"
         documents_folder.mkdir(exist_ok=True)
         audio_folder = Path(self.app.project_path) / "audio"
@@ -4472,7 +4585,7 @@ def gui():
     # print("Qt version: " + str(QtCore.qVersion()))
     qual_app = App()
     settings = qual_app.settings
-    ai_models = qual_app.ai_models
+    ai_models = qual_app.ai_models  # noqa: F841
     project_path = qual_app.get_most_recent_projectpath()
     
     if sys.platform in ["linux", "bsd"]: 
@@ -4491,7 +4604,7 @@ def gui():
     app.installEventFilter(app._qc_combo_wheel_guard)
     # Noto Sans - for general application
     install_noto_sans()
-    QtGui.QFontDatabase.addApplicationFont(str(qc_config_folder / "NotoSans-Regular.ttf"))
+    QtGui.QFontDatabase.addApplicationFont(str(font_dir / "NotoSans-Regular.ttf"))
     # DroidSandMono - for wordcloud
     install_droid_sans_mono()
     qual_app.apply_theme(settings)
@@ -4592,18 +4705,20 @@ def gui():
 
 
 def install_droid_sans_mono():
-    """ Install DroidSansMono ttf font for wordclouds into .qualcoder folder """
+    """ Install DroidSansMono ttf font for wordclouds into .qualcoder folder (Win/Mac)
+    or into $USER/.local/state/qualcoder (Linux)"""
 
-    qc_folder = qc_config_folder / 'DroidSansMono.ttf'
+    qc_folder = font_dir / 'DroidSansMono.ttf'
     with open(qc_folder, 'wb') as file_:
         decoded_data = base64.decodebytes(DroidSansMono)
         file_.write(decoded_data)
 
 
 def install_noto_sans():
-    """ Install NotoSans ttf font for general application into .qualcoder folder """
+    """ Install NotoSans ttf font for general application into .qualcoder folder (Win/Mac)
+    or into $USER/.local/state/qualcoder (Linux)"""
 
-    qc_folder = qc_config_folder / 'NotoSans-Regular.ttf'
+    qc_folder = font_dir / 'NotoSans-Regular.ttf'
     with open(qc_folder, 'wb') as file_:
         decoded_data = base64.decodebytes(NotoSans)
         file_.write(decoded_data)
