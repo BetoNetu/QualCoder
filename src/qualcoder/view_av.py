@@ -62,7 +62,7 @@ from .media_player_qt import MediaInstance as QtMediaInstance
 from .media_player_qt import make_vlc_instance
 
 logger = logging.getLogger(__name__)
-from .linux_device import device
+from .linux import device
 
 if device.tiling_compositor is not True and \
 device.QT_QPA_PLATFORM is not None and \

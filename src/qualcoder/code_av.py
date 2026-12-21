@@ -81,7 +81,7 @@ from .media_player_qt import make_vlc_instance
 
 logger = logging.getLogger(__name__)
 # Guard clause for not importing vlc into Devices with tiling window managers and Fedora
-from qualcoder.linux_device import device
+from qualcoder.linux import device
 
 if device.tiling_compositor is not True and \
 device.QT_QPA_PLATFORM is not None and \

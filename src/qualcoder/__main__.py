@@ -23,7 +23,7 @@ https://qualcoder.org/
 """
 import sys
 
-from qualcoder.linux_device import device
+from qualcoder.linux import device
 
 if sys.platform == "linux" and device.system_wayland:
     fedora_set=False
@@ -168,86 +168,6 @@ vlc=None
 # Config dirs
 
 qc_config_folder = Path('~').expanduser() / '.qualcoder'
-"""
-## What?
-config.ini
-
----
-## Paths
-Linux: ~/.config/qualcoder
-Win: C:\\Users\\User\\\.qualcoder
-Mac: ~/.qualvoder
-"""  # noqa: W605
-if sys.platform != 'linux':
-    # On other systems they do not have as an specific
-    font_dir = qc_config_folder
-    """
-    ## What?
-    *.ttf
-
-    ---
-    ## Paths
-    Linux: ~/.local/share/qualcoder/fonts
-    Win: C:\\Users\\User\\\.qualcoder
-    Mac: ~/.qualcoder
-    """  # noqa: W605
-    qc_var_folder = qc_config_folder
-    """
-    ## What?
-    
-    QualCoder.log
-    recent_projects.txt
-    
-    ---
-    ## Paths
-    Linux: ~/.local/var/qualcoder/
-    Win: C:\\Users\\User\\\.qualcoder
-    Mac: ~/.qualcoder
-    """  # noqa: W605
-else:
-    # On linux the standart place for configs is ~/.config/<appname>
-    # Also it is important to note that:
-    # logs and recent projects -> .var/qualcoder
-    # fonts -> .local/share/fonts 
-    from .linux_device import linux_paths
-    
-    qc_config_folder = linux_paths[0]
-    """
-    ## What
-    
-    config.ini
-
-    ---
-    ##Paths
-    Linux: ~/.config/qualcoder
-    Win: C:\\Users\\User\\\.qualcoder
-    Mac: ~/.qualcoder
-    """  # noqa: W605
-    
-    font_dir=linux_paths[1]
-    """
-    ## What?
-    *.ttf
-
-    ---
-    ## Paths
-    Linux: ~/.local/share/qualcoder/fonts
-    Win: C:\\Users\\User\\\.qualcoder
-    Mac: ~/.qualcoder
-    """  # noqa: W605
-    qc_var_folder = linux_paths[2]
-    """
-    ## What?
-    QualCoder.log
-    recent_projects.txt
-
-    ---
-    ## Paths
-    Linux: ~/.local/var/qualcoder/
-    Win: C:\\Users\\User\\\.qualcoder
-    Mac: ~/.qualcoder
-    """  # noqa: W605
-
 
 if not qc_config_folder.exists():
     try:
@@ -256,43 +176,7 @@ if not qc_config_folder.exists():
         print(f"Cannot create .qualcoder folder.\n{e}")
         raise
 
-if not font_dir.exists():
-    try:
-        font_dir.mkdir(exist_ok=True,parents=True)
-    except Exception as e:
-        print(f"Cannot create .qualcoder folder.\n{e}")
-        raise
-
-if not qc_var_folder.exists():
-    try:
-        qc_var_folder.mkdir(exist_ok=True, parents=True)
-    except Exception as e:
-        print(f"Cannot create .qualcoder folder.\n{e}")
-        raise
-
-if sys.platform == 'linux' and (Path('~').expanduser()/".qualcoder").exists():
-    print("Older linux config schema found!")
-    old_config_dir=Path('~').expanduser()/".qualcoder"
-    # move
-    for file in old_config_dir.iterdir():
-        match file.suffix:
-            case '.ini':
-                print(f"Moving config.ini to {qc_config_folder}")
-                file.rename(qc_config_folder/file.name)
-            case '.log'|'.txt':
-                print(f"Moving {file.name} to {qc_var_folder}")
-                file.rename(qc_var_folder/file.name)
-            case ".ttf":
-                print(f"Moving {file.name} to {font_dir}")
-                file.rename(font_dir/file.name)
-        print("Moved!")
-    if len(list(old_config_dir.iterdir())) < 1:
-        print(f"Deleting {old_config_dir}")
-        old_config_dir.rmdir()
-        print("Deleted!")
-    print("QualCoder config migration completed!")
-
-logfile = qc_var_folder / 'QualCoder.log'
+logfile = qc_config_folder / 'QualCoder.log'
 log_maxBytes = 500000  # 500 KB: max length of the logfile before old entries are discarded
 # Hack for Windows 10 PermissionError that stops the rotating file handler, will produce massive files.
 try:
@@ -4647,7 +4531,7 @@ def gui():
     app.installEventFilter(app._qc_combo_wheel_guard)
     # Noto Sans - for general application
     install_noto_sans()
-    QtGui.QFontDatabase.addApplicationFont(str(font_dir / "NotoSans-Regular.ttf"))
+    QtGui.QFontDatabase.addApplicationFont(str(qc_config_folder / "NotoSans-Regular.ttf"))
     # DroidSandMono - for wordcloud
     install_droid_sans_mono()
     qual_app.apply_theme(settings)
@@ -4750,7 +4634,7 @@ def gui():
 def install_droid_sans_mono():
     """ Install DroidSansMono ttf font for wordclouds into QualCoder fonts folder """
 
-    qc_folder = font_dir / 'DroidSansMono.ttf'
+    qc_folder = qc_config_folder / 'DroidSansMono.ttf'
     with open(qc_folder, 'wb') as file_:
         decoded_data = base64.decodebytes(DroidSansMono)
         file_.write(decoded_data)
@@ -4759,7 +4643,7 @@ def install_droid_sans_mono():
 def install_noto_sans():
     """ Install NotoSans ttf font for general application into QualCoder fonts folder """
 
-    qc_folder = font_dir / 'NotoSans-Regular.ttf'
+    qc_folder = qc_config_folder / 'NotoSans-Regular.ttf'
     with open(qc_folder, 'wb') as file_:
         decoded_data = base64.decodebytes(NotoSans)
         file_.write(decoded_data)

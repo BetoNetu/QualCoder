@@ -1,5 +1,5 @@
 """
-A class to better organize some specific linux
+A file to better organize some specific linux
 behaviour checks thorught attributes and methods
 """
 import logging
@@ -37,18 +37,6 @@ A list for the Tiling Wayland compositors for Linux and
 theirs' $XDG_SESSION_DESKTOP values added on helpers to be imported
 if needed in more than 1 file
 """
-
-def linux_config_paths()->tuple[Path,Path,Path]:
-    """A simple function that returns the standart Linux path
-    for fonts, logs, and configs"""
-    home= Path('~').expanduser()
-    dot_config=home/'.config'
-    dot_var=home/'.var'
-    font_dir=home/'.local'/'share'/'qualcoder'/'fonts'
-    qc_config_folder=dot_config/"qualCoder"
-    qc_var_folder=dot_var/"qualcoder"
-
-    return qc_config_folder, font_dir, qc_var_folder
 
 class LinuxDevice:
     """
