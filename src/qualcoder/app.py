@@ -403,22 +403,22 @@ class App:
             i18n_dir = str(Path(sys._MEIPASS) / 'qualcoder' / 'i18n')
         return i18n_dir
 
-    def get_user_i18n_dir(self):
+    def get_user_i18n_dir(self)->str:
         """Return the user directory for additional translations."""
 
         return str(Path(self.confighome) / 'i18n')
 
-    def get_user_language_zip_path(self, lang_code):
+    def get_user_language_zip_path(self, lang_code:str)->str:
         """Return the expected zip package path for one user language."""
 
         return str(Path(self.get_user_i18n_dir()) / f'{lang_code}.zip')
 
-    def get_builtin_language_labels(self):
+    def get_builtin_language_labels(self)->list[tuple[str, str]]:
         """Return the language labels shown in the settings dialog."""
 
         return list(BUILTIN_LANGUAGE_LABELS)
 
-    def get_initial_language_code(self):
+    def get_initial_language_code(self)->str:
         """Return the best initial language code based on the system locale."""
 
         available_codes = {code for code, _label in self.get_builtin_language_labels()}
