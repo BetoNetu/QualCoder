@@ -2,21 +2,23 @@
 A file to better organize some specific linux
 behaviour checks thorught attributes and methods
 """
+import os
 from pathlib import Path
 
 
-def linux_config_paths()->tuple[Path,Path,Path]:
+def linux_xdg_config_paths()->tuple[Path,Path,Path]:
     """
     A simple function that returns the XDG standart Linux path
-    for fonts, logs, and configs
-    
+    for fonts, logs, and configs.
+    The XDG Standart:
+    https://specifications.freedesktop.org/basedir/latest/#index
     ---
 
     ## Dirs
 
-    font_dir = ~/.local/state/qualcoder/
+    qc_font_dir = ~/.local/state/qualcoder/
     qc_config_folder = ~/.config/qualCoder
-    qc_var_folder = ~/.var/qualcoder
+    qc_state_folder = ~/.local/state/qualcoder
 
     ---
 
@@ -29,7 +31,7 @@ def linux_config_paths()->tuple[Path,Path,Path]:
     Usually:
 
     config files -> ~/.config/appname
-    logs and other changing folders -> ~/.var/appname
+    logs and other changing folders -> ~/.local/state/appname
 
     For app specific fonts this can varies, but it is usally
     put on ~/.local/share/appname/fonts/ or /usr/share/fonts
@@ -38,21 +40,47 @@ def linux_config_paths()->tuple[Path,Path,Path]:
     home= Path('~').expanduser()
     
     dot_config=home/'.config'
-    
-    dot_var=home/'.var'
-    
-    font_dir=home/'.local'/'state'/'qualcoder'/'fonts'
-    
-
     qc_config_folder=dot_config/"qualCoder"
-    qc_var_folder=dot_var/"qualcoder"
+    
+    dot_local=home/'.local'
+    
+    dot_local_state=dot_local/'state'
+    qc_state_folder=dot_local_state/"qualcoder"
+    
+    dot_local_share=dot_local/"share"
+    qc_font_dir=dot_local_share/'qualcoder'/'fonts'
 
-    return qc_config_folder, font_dir, qc_var_folder
+    xdg_config_home=os.environ.get("XDG_CONFIG_HOME","")
+    if xdg_config_home is not None or xdg_config_home != "":
+        qc_config_folder=Path(xdg_config_home)/'qualcoder'
 
-linux_qc_config_folder, linux_font_dir, linux_qc_var_folder=linux_config_paths()
+    xdg_state_home=os.environ.get("XDG_STATE_HOME","")
+    if xdg_state_home is not None or xdg_state_home != "":
+        qc_state_folder=Path(xdg_state_home)/'qualcoder'
+    
+    xdg_data_home=os.environ.get("XDG_DATA_HOME","")
+    if xdg_data_home is not None or xdg_data_home != "":
+        qc_font_dir=Path(xdg_data_home)/'qualcoder'/'fonts'
+    
+    return qc_config_folder, qc_font_dir, qc_state_folder
 
-def migrate_old_config(qc_config_folder:Path, qc_var_folder:Path, font_dir:Path):
-    """Migrates from .qualcoder to the XDG compliant schema"""
+linux_qc_config_folder, linux_qc_font_dir, linux_qc_state_folder=linux_xdg_config_paths()
+
+def migrate_old_config_to_xdg(qc_config_folder:Path, qc_state_folder:Path, qc_font_dir:Path)->None:
+    """Migrates from .qualcoder to the XDG compliant schema:
+    
+    **Dirs**
+
+    qc_font_dir = ~/.local/state/qualcoder/
+     - *.ttf
+
+    qc_config_folder = ~/.config/qualCoder
+     - config.ini
+
+    qc_state_folder = ~/.local/state/qualcoder
+     - QualCoder.log
+     - 
+    """
     if not (Path('~').expanduser()/".qualcoder").exists():
         return
     print("Older Linux QualCoder config schema found!")
@@ -64,11 +92,11 @@ def migrate_old_config(qc_config_folder:Path, qc_var_folder:Path, font_dir:Path)
                 print(f"Moving config.ini to {qc_config_folder}")
                 file.rename(qc_config_folder/file.name)
             case '.log'|'.txt':
-                print(f"Moving {file.name} to {qc_var_folder}")
-                file.rename(qc_var_folder/file.name)
+                print(f"Moving {file.name} to {qc_state_folder}")
+                file.rename(qc_state_folder/file.name)
             case ".ttf":
-                print(f"Moving {file.name} to {font_dir}")
-                file.rename(font_dir/file.name)
+                print(f"Moving {file.name} to {qc_font_dir}")
+                file.rename(qc_font_dir/file.name)
         print("Moved!")
     if len(list(old_config_dir.iterdir())) < 1:
         print(f"Deleting {old_config_dir}")

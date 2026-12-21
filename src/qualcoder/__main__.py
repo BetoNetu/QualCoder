@@ -160,10 +160,10 @@ config.ini
 
 ## Paths
 Linux: ~/.config/qualcoder
-Win: C:\Users\\User\\\.qualcoder
+Win: C:\Users\\UserName\\\.qualcoder
 Mac: ~/.qualcoder
 """
-font_dir = qc_config_folder
+qc_font_dir = qc_config_folder
 r"""
 ## What
 
@@ -174,11 +174,11 @@ r"""
 ---
 
 ## Paths
-Linux: ~/.local/state/qualcoder
-Win: C:\Users\\User\\\.qualcoder
+Linux: ~/.local/share/qualcoder/fonts
+Win: C:\Users\\UserName\\\.qualcoder
 Mac: ~/.qualcoder
 """
-qc_var_folder = qc_config_folder
+qc_state_folder = qc_config_folder
 r"""
 ## What
 
@@ -191,18 +191,20 @@ recent_project.txt
 
 ## Paths
 Linux: ~/.local/state/qualcoder
-Win: C:\Users\\User\\\.qualcoder
+Win: C:\Users\\UserName\\\.qualcoder
 Mac: ~/.qualcoder
 """
 
 if sys.platform == 'linux':
-    from .linux import linux_font_dir, linux_qc_config_folder, linux_qc_var_folder
+    from .linux import linux_qc_config_folder, linux_qc_font_dir, linux_qc_state_folder
+    # The XDG Standart:
+    # https://specifications.freedesktop.org/basedir/latest/#index
     # -----
     # Dirs
     # -----
-    # font_dir = ~/.local/state/qualcoder/
+    # qc_font_dir = ~/.local/state/qualcoder/
     # qc_config_folder = ~/.config/qualCoder
-    # qc_var_folder = ~/.var/qualcoder
+    # qc_state_folder = ~/.var/qualcoder
     # 
     # ---
     # Explanation
@@ -221,21 +223,21 @@ if sys.platform == 'linux':
     # but the latter may result in permission issues
     
     qc_config_folder=linux_qc_config_folder
-    font_dir = linux_font_dir
-    qc_var_folder = linux_qc_var_folder
+    qc_font_dir = linux_qc_font_dir
+    qc_state_folder = linux_qc_state_folder
 
-    if not font_dir.exists():
+    if not qc_font_dir.exists():
         try:
-            font_dir.mkdir(exist_ok=True, parents=True)
+            qc_font_dir.mkdir(exist_ok=True, parents=True)
         except Exception as e:
-            print(f"Cannot create {font_dir} folder.\n{e}")
+            print(f"Cannot create {qc_font_dir} folder.\n{e}")
             raise
 
-    if not qc_var_folder.exists():
+    if not qc_state_folder.exists():
         try:
-            qc_var_folder.mkdir(exist_ok=True, parents=True)
+            qc_state_folder.mkdir(exist_ok=True, parents=True)
         except Exception as e:
-            print(f"Cannot create {qc_var_folder} folder.\n{e}")
+            print(f"Cannot create {qc_state_folder} folder.\n{e}")
             raise
 
 if not qc_config_folder.exists():
@@ -246,10 +248,10 @@ if not qc_config_folder.exists():
         raise
 
 if sys.platform == 'linux':
-    from .linux import migrate_old_config
-    migrate_old_config(qc_config_folder,qc_var_folder,font_dir)
+    from .linux import migrate_old_config_to_xdg
+    migrate_old_config_to_xdg(qc_config_folder,qc_state_folder,qc_font_dir)
 
-logfile = qc_var_folder / 'QualCoder.log'
+logfile = qc_state_folder / 'QualCoder.log'
 log_maxBytes = 500000  # 500 KB: max length of the logfile before old entries are discarded
 # Hack for Windows 10 PermissionError that stops the rotating file handler, will produce massive files.
 try:
@@ -4604,7 +4606,7 @@ def gui():
     app.installEventFilter(app._qc_combo_wheel_guard)
     # Noto Sans - for general application
     install_noto_sans()
-    QtGui.QFontDatabase.addApplicationFont(str(font_dir / "NotoSans-Regular.ttf"))
+    QtGui.QFontDatabase.addApplicationFont(str(qc_font_dir / "NotoSans-Regular.ttf"))
     # DroidSandMono - for wordcloud
     install_droid_sans_mono()
     qual_app.apply_theme(settings)
@@ -4708,7 +4710,7 @@ def install_droid_sans_mono():
     """ Install DroidSansMono ttf font for wordclouds into .qualcoder folder (Win/Mac)
     or into $USER/.local/state/qualcoder (Linux)"""
 
-    qc_folder = font_dir / 'DroidSansMono.ttf'
+    qc_folder = qc_font_dir / 'DroidSansMono.ttf'
     with open(qc_folder, 'wb') as file_:
         decoded_data = base64.decodebytes(DroidSansMono)
         file_.write(decoded_data)
@@ -4718,7 +4720,7 @@ def install_noto_sans():
     """ Install NotoSans ttf font for general application into .qualcoder folder (Win/Mac)
     or into $USER/.local/state/qualcoder (Linux)"""
 
-    qc_folder = font_dir / 'NotoSans-Regular.ttf'
+    qc_folder = qc_font_dir / 'NotoSans-Regular.ttf'
     with open(qc_folder, 'wb') as file_:
         decoded_data = base64.decodebytes(NotoSans)
         file_.write(decoded_data)

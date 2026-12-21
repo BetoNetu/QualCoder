@@ -55,7 +55,6 @@ from qualcoder.speakers import speaker_coder_name
 
 from .themes import AI_RESPONSE_COLORS, normalize_theme, palette_is_dark, theme_palette
 
-#(self\.|qc_)config(home|path|_\S*)? -> regex seacrh
 qc_config_folder = Path('~').expanduser() / '.qualcoder'
 r"""
 ## What
@@ -68,7 +67,7 @@ config.ini
 
 ## Paths
 Linux: ~/.config/qualcoder
-Win: C:\Users\\User\\\.qualcoder
+Win: C:\Users\\UserName\\\.qualcoder
 Mac: ~/.qualcoder
 """
 font_dir = qc_config_folder
@@ -83,10 +82,10 @@ r"""
 
 ## Paths
 Linux: ~/.local/state/qualcoder
-Win: C:\Users\\User\\\.qualcoder
+Win: C:\Users\\UserName\\\.qualcoder
 Mac: ~/.qualcoder
 """
-qc_var_folder = qc_config_folder
+qc_state_folder = qc_config_folder
 r"""
 ## What
 
@@ -99,18 +98,20 @@ recent_project.txt
 
 ## Paths
 Linux: ~/.local/state/qualcoder
-Win: C:\Users\\User\\\.qualcoder
+Win: C:\Users\\UserName\\\.qualcoder
 Mac: ~/.qualcoder
 """
 
 if sys.platform == 'linux':
-    from .linux import linux_font_dir, linux_qc_config_folder, linux_qc_var_folder
+    from .linux import linux_qc_config_folder, linux_qc_font_dir, linux_qc_state_folder
+    # The XDG Standart:
+    # https://specifications.freedesktop.org/basedir/latest/#index
     # -----
     # Dirs
     # -----
-    # font_dir = ~/.local/state/qualcoder/
+    # font_dir = ~/.local/share/qualcoder/fonts
     # qc_config_folder = ~/.config/qualCoder
-    # qc_var_folder = ~/.var/qualcoder
+    # qc_state_folder = ~/local/state/qualcoder
     # 
     # ---
     # Explanation
@@ -122,15 +123,15 @@ if sys.platform == 'linux':
     # Usually:
     # 
     # config files -> ~/.config/appname
-    # logs and other changing folders -> ~/.var/appname
+    # logs and other changing folders -> ~/.local/state/appname
     # 
     # For app specific fonts this can varies, but it is usally
     # put on ~/.local/share/appname/fonts/ or /usr/share/fonts
     # but the latter may result in permission issues
     
     qc_config_folder=linux_qc_config_folder
-    font_dir = linux_font_dir
-    qc_var_folder = linux_qc_var_folder
+    font_dir = linux_qc_font_dir
+    qc_state_folder = linux_qc_state_folder
 
 logger = logging.getLogger(__name__)
 BUILTIN_LANGUAGE_LABELS = [
@@ -208,7 +209,7 @@ class App:
         self.userhome = str(Path('~').expanduser())
         self.confighome = str(qc_config_folder)
         self.configpath = str(qc_config_folder / 'config.ini')
-        self.persist_path = str(qc_var_folder / 'recent_projects.txt')
+        self.persist_path = str(qc_state_folder / 'recent_projects.txt')
         self.pending_ai_model_upgrade_offer = None
         self.ai_runtime_error = ""
         self.settings, self.ai_models = self.load_settings()
@@ -950,7 +951,7 @@ class App:
         with open(self.configpath, 'w', encoding='utf-8') as configfile:
             config.write(configfile)
 
-    def _load_config_ini(self)->tuple[dict,list]:
+    def _load_config_ini(self)->tuple[dict[str,Any],list]:
         """ load config settings, and convert some to Integer or Boolean. """
 
         config = configparser.ConfigParser()
