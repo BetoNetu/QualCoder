@@ -32,16 +32,17 @@ if sys.platform == "linux":
         reason:str="user runs Fedora"
         device.force_x11(reason)
         device.force_glx(reason)
-        device.force_disable_ffmpeg_HWdecoding(reason)
+        # device.force_disable_ffmpeg_HWdecoding(reason)
         fedora_set=True
     # Nvidia GPUs are really annoying on linux because NVidia
     # hates linux users https://www.youtube.com/watch?v=iYWzMvlj2RQ
     if device.gpu_vendor == "NVIDIA":
         reason="user has a Nvidia GPU"
-        if fedora_set is False:
-            device.force_x11(reason)
-            device.force_disable_ffmpeg_HWdecoding(reason)
-        device.force_glx(reason)
+        # if fedora_set is False:
+            # device.force_x11(reason)
+            # device.force_glx(reason)
+        device.force_disable_ffmpeg_HWdecoding(reason)
+        
 
 import base64
 import datetime
