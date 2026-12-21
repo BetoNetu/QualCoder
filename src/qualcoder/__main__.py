@@ -78,7 +78,7 @@ from qualcoder.code_organiser import CodeOrganiser
 from qualcoder.code_pdf import DialogCodePdf
 from qualcoder.code_text import DialogCodeText
 from qualcoder.codebook import Codebook, ImportPlainTextCodes
-from qualcoder.coder_names import DialogCoderNames
+from qualcoder.coder_names import DialogCoderNames  # noqa: F401 - Needed so the Programm don't crash
 from qualcoder.context_help import ContextHelp
 from qualcoder.dialog_text_stats import DialogTextStats
 from qualcoder.error_dlg import qt_exception_hook

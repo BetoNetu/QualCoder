@@ -70,7 +70,7 @@ Linux: ~/.config/qualcoder
 Win: C:\Users\\UserName\\\.qualcoder
 Mac: ~/.qualcoder
 """
-font_dir = qc_config_folder
+qc_font_dir = qc_config_folder
 r"""
 ## What
 
@@ -109,7 +109,7 @@ if sys.platform == 'linux':
     # -----
     # Dirs
     # -----
-    # font_dir = ~/.local/share/qualcoder/fonts
+    # qc_font_dir = ~/.local/share/qualcoder/fonts
     # qc_config_folder = ~/.config/qualCoder
     # qc_state_folder = ~/local/state/qualcoder
     # 
@@ -130,7 +130,7 @@ if sys.platform == 'linux':
     # but the latter may result in permission issues
     
     qc_config_folder=linux_qc_config_folder
-    font_dir = linux_qc_font_dir
+    qc_font_dir = linux_qc_font_dir
     qc_state_folder = linux_qc_state_folder
 
 logger = logging.getLogger(__name__)
