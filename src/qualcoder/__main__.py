@@ -25,7 +25,7 @@ import sys
 
 from qualcoder.linux_device import device
 
-if sys.platform == "linux":
+if sys.platform == "linux" and device.system_wayland:
     fedora_set=False
     # Considering how broken Fedora is with QT and VLC, it may be best to use this
     if device.distro is not None and device.distro.strip()[0:7] == "Fedora":
