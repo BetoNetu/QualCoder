@@ -40,8 +40,8 @@ from typing import Any, Optional
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from qualcoder.ai_mcp_server import AiMcpServer
 from qualcoder.ai_llm import get_default_ai_models, update_ai_models
+from qualcoder.ai_mcp_server import AiMcpServer
 from qualcoder.ai_runtime import (
     AI_DISABLED,
     AI_INITIALIZING,
@@ -51,11 +51,93 @@ from qualcoder.ai_runtime import (
     VECTORSTORE_UNLOADED,
     vectorstore_required,
 )
-from qualcoder.helpers import get_default_user_directory, Message
+from qualcoder.helpers import Message, get_default_user_directory
 from qualcoder.speakers import speaker_coder_name
+
 from .themes import AI_RESPONSE_COLORS, normalize_theme, palette_is_dark, theme_palette
 
+# Config dirs
 qc_config_folder = Path('~').expanduser() / '.qualcoder'
+"""
+## What?
+config.ini
+
+---
+## Paths
+Linux: ~/.config/qualcoder
+Win: C:\\Users\\User\\\.qualcoder
+Mac: ~/.qualvoder
+"""  # noqa: W605
+if sys.platform != 'linux':
+    # On other systems they do not have as an specific
+    font_dir = qc_config_folder
+    """
+    ## What?
+    *.ttf
+
+    ---
+    ## Paths
+    Linux: ~/.local/share/qualcoder/fonts
+    Win: C:\\Users\\User\\\.qualcoder
+    Mac: ~/.qualcoder
+    """  # noqa: W605
+    qc_var_folder = qc_config_folder
+    """
+    ## What?
+    
+    QualCoder.log
+    recent_projects.txt
+    
+    ---
+    ## Paths
+    Linux: ~/.local/var/qualcoder/
+    Win: C:\\Users\\User\\\.qualcoder
+    Mac: ~/.qualcoder
+    """  # noqa: W605
+else:
+    # On linux the standart place for configs is ~/.config/<appname>
+    # Also it is important to note that:
+    # logs and recent projects -> .var/qualcoder
+    # fonts -> .local/share/fonts 
+    from .linux_device import linux_paths
+    
+    qc_config_folder = linux_paths[0]
+    """
+    ## What
+    
+    config.ini
+
+    ---
+    ##Paths
+    Linux: ~/.config/qualcoder
+    Win: C:\\Users\\User\\\.qualcoder
+    Mac: ~/.qualcoder
+    """
+    
+    font_dir=linux_paths[1]
+    """
+    ## What?
+    *.ttf
+
+    ---
+    ## Paths
+    Linux: ~/.local/share/qualcoder/fonts
+    Win: C:\\Users\\User\\\.qualcoder
+    Mac: ~/.qualcoder
+    """
+    qc_var_folder = linux_paths[2]
+    """
+    ## What?
+    QualCoder.log
+    recent_projects.txt
+
+    ---
+    ## Paths
+    Linux: ~/.local/var/qualcoder/
+    Win: C:\\Users\\User\\\.qualcoder
+    Mac: ~/.qualcoder
+    """
+
 logger = logging.getLogger(__name__)
 BUILTIN_LANGUAGE_LABELS = [
     ("de", "Deutsch"),
@@ -132,7 +214,7 @@ class App(object):
         self.userhome = str(Path('~').expanduser())
         self.confighome = str(qc_config_folder)
         self.configpath = str(qc_config_folder / 'config.ini')
-        self.persist_path = str(qc_config_folder / 'recent_projects.txt')
+        self.persist_path = str(qc_var_folder / 'recent_projects.txt')
         self.pending_ai_model_upgrade_offer = None
         self.ai_runtime_error = ""
         self.settings, self.ai_models = self.load_settings()

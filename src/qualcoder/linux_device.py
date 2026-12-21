@@ -17,8 +17,6 @@ from pathlib import Path
 #
 ## 3. (Recommended) Keep software decoding to avoid the FFmpeg CUDA probe
 #os.environ["QT_FFMPEG_DECODING_HW_DEVICE_TYPES"] = ""
-FOO=False
-
 TILING_WAYLAND_DESKTOPS: list[str] = [
     "sway",
     "Hyprland",
@@ -39,6 +37,18 @@ A list for the Tiling Wayland compositors for Linux and
 theirs' $XDG_SESSION_DESKTOP values added on helpers to be imported
 if needed in more than 1 file
 """
+
+def linux_config_paths()->tuple[Path,Path,Path]:
+    """A simple function that returns the standart Linux path
+    for fonts, logs, and configs"""
+    home= Path('~').expanduser()
+    dot_config=home/'.config'
+    dot_var=home/'.var'
+    font_dir=home/'.local'/'share'/'qualcoder'/'fonts'
+    qc_config_folder=dot_config/"qualCoder"
+    qc_var_folder=dot_var/"qualcoder"
+
+    return qc_config_folder, font_dir, qc_var_folder
 
 class LinuxDevice:
     """
@@ -235,6 +245,32 @@ specific linux behaviour thorught attributes and methods.
 
 Whenever `sys.platform != 'linux'` all the other methods and attrs are
 either False or None
+"""
+linux_paths=linux_config_paths()
+"""
+
+## Dirs
+
+font_dir = ~/.local/share/qualcoder/fonts
+qc_config_folder = ~/.config/qualCoder
+qc_var_folder = ~/.var/"qualcoder"
+
+---
+
+## Explanation
+
+On linux it is standart to have the so called dotfiles
+(configs, logs, fonts, etc) located on different places
+depending on the type of files:
+
+Usually:
+
+config files -> ~/.config/appname
+logs and other changing folders -> ~/.var/appname
+
+For app specific fonts this can varies, but it is usally
+put on ~/.local/share/appname/fonts/ or /usr/share/fonts
+but the latter may result in permission issues
 """
 # Example usage for logging
 if __name__ == "__main__":
