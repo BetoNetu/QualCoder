@@ -322,13 +322,56 @@ class DialogSettings(QtWidgets.QDialog):
         self.ui.comboBox_reasoning.currentTextChanged.connect(self.ai_model_parameters_changed)
         self.ui.lineEdit_ai_api_base.editingFinished.connect(self.ai_api_base_changed)
         self.ui.pushButton_ai_new_profile.clicked.connect(self.new_ai_profile)
-        
+
+        self.load_ai_permissions()
+
+
+        # Linux Only behaviour
+        if platform.startswith("linux"):
+            from PyQt6.QtWidgets import QFrame
+
+            from .linux import LinuxOnlySettingWidget
+            
+            row = self.ui.gridLayout.rowCount()
+            separator = QFrame()
+            separator.setFrameShape(QFrame.Shape.HLine)
+            separator.setFrameShadow(QFrame.Shadow.Sunken)
+            self.ui.gridLayout.addWidget(separator, row, 0, 1, 3)
+
+            self.ui_linux_widget = LinuxOnlySettingWidget(self.settings)
+            self.ui.gridLayout.addWidget(self.ui_linux_widget, row + 1, 0, 1, 3)
+
+            self.ai_widget_pos=self.ui.widget_ai.pos().y()
+        else:
+            self.ui_linux_widget = None
+
+
         # Move to AI settings if requested
         if section is not None and (section == 'AI' or section == 'advanced AI'):
             if section == 'advanced AI':
                 self.ui.pushButton_advanced_AI_options.setChecked(True)
                 self.toggle_ai_advanced_options()
-            self.ui.scrollArea.verticalScrollBar().setValue(self.ui.scrollArea.verticalScrollBar().maximum())
+            
+            if platform != "linux":
+                self.ui.scrollArea.verticalScrollBar().setValue(self.ui.scrollArea.verticalScrollBar().maximum())
+            else:
+                def scroll_to_ai():
+                    """
+                    A small helper to do what 
+                    self.ui.scrollArea.verticalScrollBar().setValue(self.ui.scrollArea.verticalScrollBar().maximum())
+                    do in other systems
+                    """
+                    sb = self.ui.scrollArea.verticalScrollBar()
+                    # widget_ai top, in scroll-area content coordinates
+                    y = self.ui.widget_ai.mapTo(
+                        self.ui.scrollArea.widget(), QtCore.QPoint(0, 0)
+                    ).y()
+                    
+                    if sb is not None:
+                        sb.setValue(y)
+
+                QtCore.QTimer.singleShot(0, scroll_to_ai)
+            
             # Use QTimers to briefly flash a yellow border around the AI settings
             QtCore.QTimer.singleShot(
                 200, 
@@ -348,27 +391,6 @@ class DialogSettings(QtWidgets.QDialog):
             )
         else:
             self.ui.widget_ai.setStyleSheet('')
-
-        self.load_ai_permissions()
-
-        # Linux Only behaviour
-        if platform.startswith("linux"):
-            from PyQt6.QtWidgets import QFrame
-
-            from .linux import LinuxOnlySettingWidget
-            
-            row = self.ui.gridLayout.rowCount()
-            separator = QFrame()
-            separator.setFrameShape(QFrame.Shape.HLine)
-            separator.setFrameShadow(QFrame.Shadow.Sunken)
-            self.ui.gridLayout.addWidget(separator, row, 0, 1, 3)
-
-            self.ui_linux_widget = LinuxOnlySettingWidget(self.settings)
-            self.ui.gridLayout.addWidget(self.ui_linux_widget, row + 1, 0, 1, 3)
-        else:
-            self.ui_linux_widget = None
-
-
 
     def load_external_mcp_setting(self) -> None:
         """Restore the canonical External MCP checkbox from persisted settings."""
@@ -1100,9 +1122,14 @@ class DialogSettings(QtWidgets.QDialog):
                 self._emit_project_table_changes(
                     ['coder_names', 'code_text', 'code_image', 'code_av', 'annotation'])
         
+        # Linux Only
         if platform == "linux" and self.ui_linux_widget is not None:
+            # Compacted since I needed to check weather it matched the
+            # Linux values (Beto)
+            
             # Since we are mutating a copy on settings.py
-            # I can directly compare this value to self.app.settings
+            # We can directly compare this value to its self.app.settings
+            # counterpart
             force_xcb_new_value=str(self.ui_linux_widget.settings.get(
                 "linux_force_xcb","None"
             ))
@@ -1126,8 +1153,8 @@ class DialogSettings(QtWidgets.QDialog):
                 # """))
 
                 logger.warning(dedent(f"""
-                linux_force_xcb changed: 
-                from (app.settings): {self.app.settings.get("linux_force_xcb","None")}
+                linux_force_xcb changed:\
+                from (app.settings): {self.app.settings.get("linux_force_xcb","None")}; \
                 to (linuxwidget.settings): {force_xcb_new_value}
                 """))
 
@@ -1144,8 +1171,8 @@ class DialogSettings(QtWidgets.QDialog):
                 # """))
                 
                 logger.warning(dedent(f"""
-                linux_force_glx changed: 
-                from (app.settings): {self.app.settings.get("linux_force_glx","None")}
+                linux_force_glx changed:\
+                from (app.settings): {self.app.settings.get("linux_force_glx","None")}; \
                 to (linuxwidget.settings): {force_glx_new_value}
                 """))
 
@@ -1164,10 +1191,10 @@ class DialogSettings(QtWidgets.QDialog):
                 # """))
 
                 logger.warning(dedent(f"""
-                linux_disable_ffmpeg_hwdecoding changed:  
+                linux_disable_ffmpeg_hwdecoding changed:\
                 from (app.settings): {self.app.settings.get(
                     "linux_disable_ffmpeg_hwdecoding","None"
-                )}
+                )}; \
                 to (linuxwidget.settings): {disable_ffmpeg_hwdecoding_new_value}
                 """))
 
@@ -1186,8 +1213,8 @@ class DialogSettings(QtWidgets.QDialog):
                 # """))
                 
                 logger.warning(dedent(f"""
-                linux_disable_vlc changed: 
-                from (app.settings): {self.app.settings.get("linux_disable_vlc","None")}
+                linux_disable_vlc changed:\
+                from (app.settings): {self.app.settings.get("linux_disable_vlc","None")}; \
                 to (linuxwidget.settings): {disable_vlc_new_value}
                 """))
 
