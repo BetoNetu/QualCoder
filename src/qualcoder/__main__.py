@@ -15,35 +15,13 @@ See the GNU General Public License for more details.
 You should have received a copy of the GNU Lesser General Public License along with QualCoder.
 If not, see <https://www.gnu.org/licenses/>.
 
-Author: Colin Curtain C, Kai Dröge, Justin Missaghieh--Poncet, Lorenzo Salomón
+Author: Colin Curtain C, Kai Dröge, Justin Missaghieh--Poncet, Lorenzo Salomón,
+Alberto Antonio Rebonatto Neto
 https://github.com/ccbogel/QualCoder
 https://qualcoder-org.github.io
 https://qualcoder.wordpress.com/
 https://qualcoder.org/
 """
-import sys
-
-from qualcoder.linux import device
-
-if sys.platform == "linux" and device.system_wayland:
-    fedora_set=False
-    # Considering how broken Fedora is with QT and VLC, it may be best to use this
-    if device.distro is not None and device.distro.strip()[0:7] == "Fedora":
-        reason:str="user runs Fedora"
-        device.force_x11(reason)
-        device.force_glx(reason)
-        # device.force_disable_ffmpeg_HWdecoding(reason)
-        fedora_set=True
-    # Nvidia GPUs are really annoying on linux because NVidia
-    # hates linux users https://www.youtube.com/watch?v=iYWzMvlj2RQ
-    if device.gpu_vendor == "NVIDIA":
-        reason="user has a Nvidia GPU"
-        # if fedora_set is False:
-            # device.force_x11(reason)
-            # device.force_glx(reason)
-        device.force_disable_ffmpeg_HWdecoding(reason)
-        
-
 import base64
 import datetime
 import gettext
@@ -54,11 +32,12 @@ import os
 import platform
 import shutil
 import sqlite3
+import sys
 import traceback
 import webbrowser
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 if __name__ == "__main__":
     # Handle frozen child processes and stdio before importing the GUI.
@@ -101,7 +80,7 @@ from qualcoder.code_organiser import CodeOrganiser
 from qualcoder.code_pdf import DialogCodePdf
 from qualcoder.code_text import DialogCodeText
 from qualcoder.codebook import Codebook, ImportPlainTextCodes
-from qualcoder.coder_names import DialogCoderNames
+from qualcoder.coder_names import DialogCoderNames  # noqa: F401
 from qualcoder.context_help import ContextHelp
 from qualcoder.dialog_text_stats import DialogTextStats
 from qualcoder.error_dlg import qt_exception_hook
@@ -165,7 +144,6 @@ from qualcoder.view_graph import ViewGraph
 from qualcoder.view_image import DialogCodeImage
 
 vlc=None
-# Config dirs
 
 qc_config_folder = Path('~').expanduser() / '.qualcoder'
 
@@ -551,7 +529,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.ui.textEdit.append(_("AI: Components could not be loaded. See the log for details."))
 
     def load_ai_runtime_modal(
-            self, title: str, parent: Optional[QtWidgets.QWidget] = None) -> bool:
+            self, title: str, parent: QtWidgets.QWidget | None = None) -> bool:
         """Load AI packages in the background while displaying a modal step."""
 
         if ai_runtime_ready(self.app):
@@ -1527,7 +1505,7 @@ Click "Yes" to start now.')
             row["detail"].setStyleSheet(f"color: {colors.get('secondary')};")
 
     @staticmethod
-    def format_activity_date(date_text: Optional[str]) -> str:
+    def format_activity_date(date_text: str | None) -> str:
         """Short date for the recent activity list: today, yesterday or the date."""
 
         try:
@@ -1541,14 +1519,14 @@ Click "Yes" to start now.')
             return _("yesterday {0}").format(moment.strftime("%H:%M"))
         return moment.strftime("%Y-%m-%d %H:%M")
 
-    def collect_recent_activity(self) -> dict[str, tuple[str, str, Any, Optional[str]]]:
+    def collect_recent_activity(self) -> dict[str, tuple[str, str, Any, str | None]]:
         """Find where the current coder left off: last coding, bookmarks, last journal and AI chat."""
 
         cur = self.app.conn.cursor()
         coder = self.app.settings['codername']
         activity = {}
 
-        def source_name(file_id: int) -> Optional[str]:
+        def source_name(file_id: int) -> str | None:
             cur.execute("select name from source where id=?", [file_id])
             res = cur.fetchone()
             return res[0] if res else None
@@ -1584,7 +1562,7 @@ Click "Yes" to start now.')
             activity["ai_chat"] = (chat[1], detail, chat[0], chat[2])
         return activity
 
-    def last_ai_chat(self) -> Optional[tuple[int, str, Optional[str]]]:
+    def last_ai_chat(self) -> tuple[int, str, str | None] | None:
         """Return the latest AI chat, using its creation date for undated messages."""
 
         if self.app.settings.get('ai_enable', 'False') != 'True':
@@ -1614,7 +1592,7 @@ Click "Yes" to start now.')
             name = self.ai_chat_window._display_chat_name(res[1], res[2])
         return res[0], name or _("AI chat"), res[3]
 
-    def show_recent_activity(self, activity: dict[str, tuple[str, str, Any, Optional[str]]]) -> None:
+    def show_recent_activity(self, activity: dict[str, tuple[str, str, Any, str | None]]) -> None:
         """Fill and sort activity rows by date, placing undated entries last.
 
         Args:
@@ -1686,7 +1664,7 @@ Click "Yes" to start now.')
             destination = self.ai_chat_window
         self.focus_project_navigation_destination(destination)
 
-    def focus_project_navigation_destination(self, destination: Optional[QtWidgets.QWidget]) -> None:
+    def focus_project_navigation_destination(self, destination: QtWidgets.QWidget | None) -> None:
         """Focus opened content, keeping any child that already has focus.
 
         Args:
@@ -2459,9 +2437,9 @@ Click "Yes" to start now.')
             except RuntimeError:
                 pass
 
-    def text_coding(self, task: str = 'documents', doc_id: Optional[int] = None,
+    def text_coding(self, task: str = 'documents', doc_id: int | None = None,
                     doc_sel_start: int = 0, doc_sel_end: int = 0,
-                    doc_ids: Optional[list[int]] = None) -> None:
+                    doc_ids: list[int] | None = None) -> None:
         """Show text coding, reusing the open dialog to preserve its context.
 
         Args:
@@ -3119,7 +3097,7 @@ Click "Yes" to start now.')
         """ Export the codebook as .qdc
         Follows the REFI standard version 1.0. https://www.qdasoftware.org/
         """
-        #
+        
         RefiExport(self.app, self.ui.textEdit, "codebook")
 
     def refi_codebook_import(self):
@@ -3331,7 +3309,7 @@ Click "Yes" to start now.')
         directory = self.app.settings['directory']
         if directory == "":
             directory = get_default_user_directory()
-        project_path, ok = QtWidgets.QFileDialog.getSaveFileName(self, _("Enter project name"), directory)
+        project_path, ok = QtWidgets.QFileDialog.getSaveFileName(self, _("Enter project name"), directory)  # noqa: RUF059
         if project_path == "":
             Message(self.app, _("Project"), _("No project created."), "critical").exec()
             return False
@@ -3502,15 +3480,15 @@ Click "Yes" to start now.')
             self.clear_tab_widgets(tab_widget, show_placeholder=True)
         return self.app.project_name != ""
 
-    def change_settings(self, section: Optional[str] = None, enable_ai: bool = False) -> None:
+    def change_settings(self, section: str | None = None, enable_ai: bool = False) -> None:
         """Change settings, closing other dialogs if coder names change.
 
         Args:
             section: 'AI' or 'advanced AI' scrolls to the requested AI settings.
             enable_ai: Whether to enable AI in the settings dialog.
         """
-        if (enable_ai or self.app.settings['ai_enable'] == 'True') and not ai_runtime_ready(self.app):
-            if not self.load_ai_runtime_modal(_("AI Settings")):
+        if (enable_ai or self.app.settings['ai_enable'] == 'True') and not ai_runtime_ready(self.app)\
+        and not self.load_ai_runtime_modal(_("AI Settings")):
                 return
         current_coder = self.app.settings['codername']
         ui = DialogSettings(
@@ -3691,7 +3669,7 @@ Click "Yes" to start now.')
             msg_box.setStandardButtons(QtWidgets.QMessageBox.StandardButton.NoButton)  # Clear default buttons
             keep_button = msg_box.addButton(_('Keep'), QtWidgets.QMessageBox.ButtonRole.YesRole)
             switch_button = msg_box.addButton(_('Switch'), QtWidgets.QMessageBox.ButtonRole.NoRole)
-            cancel_button = msg_box.addButton(_('Cancel'), QtWidgets.QMessageBox.ButtonRole.RejectRole)
+            cancel_button = msg_box.addButton(_('Cancel'), QtWidgets.QMessageBox.ButtonRole.RejectRole)  # noqa: F841
             msg_box.setDefaultButton(keep_button) 
             msg_box.exec()
             res = msg_box.clickedButton()
@@ -3923,7 +3901,7 @@ Click "Yes" to start now.')
         try:
             cur.execute("select pdf_page from code_image")
         except sqlite3.OperationalError:
-            cur.execute('ALTER TABLE code_image ADD pdf_page integer')  #
+            cur.execute('ALTER TABLE code_image ADD pdf_page integer')
             cur.execute('update project set databaseversion="v10", about=?', [self.app.version])
             self.app.conn.commit()
             self.ui.textEdit.append(_("Updating database to version") + " v10")
@@ -3931,7 +3909,7 @@ Click "Yes" to start now.')
         try:
             cur.execute("select pdf_page from gr_pix_item")
         except sqlite3.OperationalError:
-            cur.execute('ALTER TABLE gr_pix_item ADD pdf_page integer')  #
+            cur.execute('ALTER TABLE gr_pix_item ADD pdf_page integer')
             cur.execute('update project set databaseversion="v11", about=?', [self.app.version])
             self.app.conn.commit()
             self.ui.textEdit.append(_("Updating database to version") + " v11")
@@ -4137,8 +4115,8 @@ Click "Yes" to start now.')
         self.app.conn.commit()
         
         # Fix missing folders within QualCoder project. Otherwise, will cause import errors.
-        span = '<span style="color:red">'
-        end_span = "</span>"
+        span = '<span style="color:red">'  # noqa: F841
+        end_span = "</span>"  # noqa: F841
         documents_folder = Path(self.app.project_path) / "documents"
         documents_folder.mkdir(exist_ok=True)
         audio_folder = Path(self.app.project_path) / "audio"
@@ -4510,9 +4488,9 @@ Click "Yes" to start now.')
 
 def gui():
     # print("Qt version: " + str(QtCore.qVersion()))
-    qual_app = App()
+    qual_app:App = App()
     settings = qual_app.settings
-    ai_models = qual_app.ai_models
+    ai_models = qual_app.ai_models  # noqa: F841
     project_path = qual_app.get_most_recent_projectpath()
     
     if sys.platform in ["linux", "bsd"]: 
@@ -4523,6 +4501,7 @@ def gui():
     # Native video frame must not force sibling widgets native
     QtWidgets.QApplication.setAttribute(
         QtCore.Qt.ApplicationAttribute.AA_DontCreateNativeWidgetSiblings)
+    # ENV VARS MUST BE DEFINED BEFORE THIS LINE
     app = QtWidgets.QApplication(sys.argv)
     app.setStyle("Fusion")
     app._qc_installed_translators = []
@@ -4604,7 +4583,6 @@ def gui():
     translator.install()
     if startup_language_error is not None:
         Message(qual_app, "Translation error", startup_language_error, "warning").exec()
-
     ex = MainWindow(qual_app)
     try:
         if project_path:

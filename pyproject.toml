@@ -122,13 +122,17 @@ torchaudio = [
 [tool.ruff]
 builtins = [
     "_",
-    "QualCoderApp",
+    "App",
+    "DialogSettings",
 ]
 
 [tool.ruff.lint]
 ignore = [
     "EXE001",
+    "BLE001",
+    "UP009",
 ]
+
 
 [tool.ruff.lint.flake8-gettext]
 function-names = [

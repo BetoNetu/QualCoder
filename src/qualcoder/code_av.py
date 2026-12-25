@@ -14,17 +14,16 @@ See the GNU General Public License for more details.
 You should have received a copy of the GNU Lesser General Public License along with QualCoder.
 If not, see <https://www.gnu.org/licenses/>.
 
-Authors: Colin Curtain C, Kai Dröge, Justin Missaghieh--Poncet, Lorenzo Salomón
+Authors: Colin Curtain C, Kai Dröge, Justin Missaghieh--Poncet, Lorenzo Salomón,
+Alberto Antonio Rebonatto Neto
 https://github.com/ccbogel/QualCoder
 https://qualcoder.wordpress.com/
 https://qualcoder-org.github.io
 https://qualcoder.org/
 """
-
 import datetime
 import logging
 import os
-import platform
 import re
 import sqlite3
 import subprocess
@@ -32,6 +31,7 @@ import threading
 import time
 from copy import copy, deepcopy
 from pathlib import Path
+from sys import platform
 
 import emoji
 import qtawesome as qta  # see: https://pictogrammers.com/library/mdi/
@@ -61,6 +61,7 @@ from .helpers import (
     select_file_to_save,
 )
 from .memo import DialogMemo
+from .qc_type_vars.app import App
 from .report_attributes import DialogSelectAttributeParameters
 from .ris import Ris
 from .select_items import DialogSelectItems
@@ -76,27 +77,25 @@ from .view_av_waveform import (
 
 # If VLC not installed, it will not crash
 vlc = None
+"""
+Can only be None if python-vlc is missing
+"""
 from .media_player_qt import MediaInstance as QtMediaInstance
 from .media_player_qt import make_vlc_instance
 
-logger = logging.getLogger(__name__)
-# Guard clause for not importing vlc into Devices with tiling window managers and Fedora
-from qualcoder.linux import device
+logger: logging.Logger = logging.getLogger(__name__)
 
-if device.tiling_compositor is not True and \
-device.QT_QPA_PLATFORM is not None and \
-device.QT_QPA_PLATFORM.lower() != "wayland" and \
-not (isinstance(device.distro,str) and device.distro.strip()[0:7] ==  "Fedora"):
-    try:
-        import vlc
-    except (FileNotFoundError,OSError,ImportError,ModuleNotFoundError) as e:  # python-vlc missing: Qt backend takes over, no console noise
-        logging.getLogger(__name__).debug(f"python-vlc unavailable: {e}")
+# Let it import it, it will be reassined later
+try:
+    import vlc
+except (FileNotFoundError,OSError,ImportError,ModuleNotFoundError) as e:  # python-vlc missing: Qt backend takes over, no console noise
+    logging.getLogger(__name__).debug(f"python-vlc unavailable: {e}")
 
 class DialogCodeAV(QtWidgets.QDialog):
     """ View and code audio and video segments.
     Create codes and categories.  """
 
-    def __init__(self, app, parent_text_edit, tab_reports):
+    def __init__(self, app:App, parent_text_edit, tab_reports):
         """ Show list of audio and video files.
         Can code a transcribed text file for the audio / video. """
 
@@ -110,6 +109,30 @@ class DialogCodeAV(QtWidgets.QDialog):
         self.show_codes_like_filter = ""  # gets filled when text strings are used to show specific code names
         self.show_codes_colour_filter = ""  # gets filled when a code colur is selected
         self.show_codes_branch_filter = ""  # gets filled when a category or code branch is selected
+
+        # Linux Device Variable
+        self.linux_device=None
+        """
+        ```python
+        # on src/qualcoder/app.py
+        linux_device = None:
+        if sys.platform == "linux":
+            linux_device=LinuxDevice()
+        ```
+        """
+        self.vlc_disabled_env_var_is_true=False
+        """
+        ```python
+        # on src/qualcoder/app.py
+        vlc_disabled_env_var_is_true = False:
+        if sys.platform == "linux":
+            # Only here it can be true
+            vlc_disabled_env_var_is_true=check()
+        ```
+        """
+        if platform == "linux":
+            self.linux_device=self.app.linux_device
+            self.vlc_disabled_env_var_is_true=self.app.vlc_disabled_env_var_is_true
 
         # For transcribed text
         self.annotations = []
@@ -357,16 +380,33 @@ class DialogCodeAV(QtWidgets.QDialog):
         self.ui.frame_video.customContextMenuRequested.connect(self.video_frame_menu)
         # Keep winId() from forcing the embedded ancestor chain native
         self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
-        if self.app.settings.get('av_player', 'vlc') != 'qt' and vlc is not None:
+        if self.app.settings.get('av_player', 'vlc') != 'qt' and vlc is not None or\
+        (self.vlc_disabled_env_var_is_true is False or
+        self.app.settings.get("linux_disable_vlc", "None") == "False" or
+        (self.linux_device is not None and self.linux_device.is_qt_running_wayland() is False)):
             # VLC backend: realize the native window pre-show so the layout pass positions it
             self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_NativeWindow, True)
         # Player backend combo (VLC / Qt), takes effect on the next media load
         self.ui.comboBox_player.addItems(["VLC", "Qt"])
-        if vlc is None:
-            if device.tiling_compositor:
-                # VLC is disabled for tiling waylando compositors
-                reason = _("VLC is disabled on tiling Wayland compositors. "
-                           "The Qt player is used instead.")
+        # 4 way check:
+        # 1) Check if VLC is None (All OS)
+        # 2) Check for the env var (Can only be true in Linux)
+        # 3) Check for the setting (Only exist on Linux)
+        # 4) Software detection fallback (Only exist on Linux because self.linux_device
+        # is only != None if sys.platform == "linux")
+        if vlc is None or (
+            self.vlc_disabled_env_var_is_true is True
+            or self.app.settings.get("linux_disable_vlc", "None") == "True"
+            or (
+                self.linux_device is not None
+                and self.linux_device.is_qt_running_wayland() is True
+        )):
+            if self.app.settings.get("linux_disable_vlc", "None") == "True":
+                reason = _("VLC is disabled. The Qt player is used instead.")
+            elif self.vlc_disabled_env_var_is_true is True:
+                reason = _("VLC was manually disabled by QC_DISABLE_VLC. The Qt player is used instead.")
+            elif self.linux_device is not None and self.linux_device.is_qt_running_wayland() is True:
+                reason = _("VLC is disabled on Wayland. The Qt player is used instead.")
             else:
                 # python-vlc not installed: the VLC entry cannot be selected at all
                 reason = _("python-vlc is not installed")
@@ -374,9 +414,13 @@ class DialogCodeAV(QtWidgets.QDialog):
             self.ui.comboBox_player.setItemData(
                 0, reason, QtCore.Qt.ItemDataRole.ToolTipRole)
             self.ui.comboBox_player.setCurrentIndex(1)
-            if device.tiling_compositor is True  \
-            or (device.distro is not None and device.distro.strip()[0:7] == "Fedora") \
-            or vlc is None:
+            if vlc is None or (
+                self.vlc_disabled_env_var_is_true is True
+                or self.app.settings.get("linux_disable_vlc", "None") == "True"
+                or (
+                    self.linux_device is not None
+                    and self.linux_device.is_qt_running_wayland() is True
+            )):
                 self.ui.comboBox_player.removeItem(
                     0 if self.app.settings.get('av_player', 'vlc') == 'qt' else 1
                 )
@@ -441,8 +485,21 @@ class DialogCodeAV(QtWidgets.QDialog):
         # Fix an Ubuntu error but, makes no difference self.instance = vlc.Instance("--no-xlib")
         # Fedora 39: NameError: no function 'libvlc_new'
         try:
-            if self.app.settings.get('av_player', 'vlc') == 'qt' or vlc is None:
-                # vlc stays None when python-vlc is missing: use the Qt player
+            # 5 way check:
+            # Chek for each player is setup
+            # 1) Check for the av_player on the config (All os)
+            # 2) Check if VLC is None (All OS)
+            # 3) Check for the env var (Can only be true is linux)
+            # 4) Check for the setting (Only exist on Linux)
+            # 5) Software detection fallback (Only exist on Linux because self.linux_device
+            # is only != None if sys.platform == "linux")
+            if self.app.settings.get('av_player', 'vlc') == 'qt' or vlc is None or (
+                self.vlc_disabled_env_var_is_true is True
+                or self.app.settings.get("linux_disable_vlc", "None") == "True"
+                or (
+                    self.linux_device is not None
+                    and self.linux_device.is_qt_running_wayland() is True
+            )):
                 self.instance = QtMediaInstance()
             else:
                 self.instance = make_vlc_instance(vlc)
@@ -895,6 +952,8 @@ class DialogCodeAV(QtWidgets.QDialog):
             # Qt backend: a QVideoWidget fills the same frame
             self.mediaplayer.set_video_host(target)
             return
+        
+        # VLC
         # Guard before winId(): ancestors stay alien
         target.setAttribute(QtCore.Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
         winid = int(target.winId())
@@ -903,14 +962,26 @@ class DialogCodeAV(QtWidgets.QDialog):
         if wh is not None and target.isVisible():
             top_left = target.mapTo(target.window(), QtCore.QPoint(0, 0))
             wh.setGeometry(QtCore.QRect(top_left, target.size()))
-        system = platform.system()
-        if system == "Linux":
-            if device.system_wayland is False or \
-            not device.is_native_wayland():
+        if platform == "linux":
+            # 3+1 way check:
+            # 1) Check for the env var or config (xcb active)
+            # 2) Check for the config only - sanity check 
+            # 3) Software detection fallback
+            # If any of the above is True, check if VLC is disabled
+            # VLC MUST NOT BE DISABLED
+            # libvlc is currently wayland only. Will become Wayland
+            # compatible (maybe) at 4.X - which is not out yet - 24/12/2026
+            from .linux import xcb_active
+            if (xcb_active(self.app.settings) is True or(
+                self.app.settings.get("linux_force_xcb", "None") == "True" or (
+                    self.linux_device is not None 
+                    and self.linux_device.is_qt_running_wayland() is False
+            ))) \
+            and self.app.settings.get("linux_disable_vlc", "None") == "False":
                 self.mediaplayer.set_xwindow(winid)
-        elif system == "Windows":
+        elif platform == "windows":
             self.mediaplayer.set_hwnd(winid)
-        elif system == "Darwin":
+        elif platform == "darwin":
             self.mediaplayer.set_nsobject(winid)
 
     def _retarget_video_output(self):
@@ -934,8 +1005,8 @@ class DialogCodeAV(QtWidgets.QDialog):
                     mp.set_time(int(t))
                 if not was_playing:
                     mp.pause()
-            except Exception:
-                pass
+            except Exception as err:
+                logger.error(err)
         QtCore.QTimer.singleShot(300, _restore)
 
     def toggle_detach_video(self):
@@ -944,6 +1015,7 @@ class DialogCodeAV(QtWidgets.QDialog):
         if self.video_window is not None:
             self.reattach_video()
             return
+
         # Create the floating video window (with a working close button)
         self.video_window = QtWidgets.QDialog(self)
         self.video_window.setWindowTitle(_("Video"))
@@ -957,6 +1029,7 @@ class DialogCodeAV(QtWidgets.QDialog):
         self.video_window.dframe.setAutoFillBackground(True)
         lay.addWidget(self.video_window.dframe, 0, 0)
         self.video_window.resize(500, 400)
+
         # Closing the window (X) docks the video back
         self.video_window.finished.connect(self.reattach_video)
         self.video_window.show()
@@ -979,8 +1052,8 @@ class DialogCodeAV(QtWidgets.QDialog):
         self.video_window = None  # set first so output retargets the embedded frame
         try:
             win.finished.disconnect()
-        except Exception:
-            pass
+        except Exception as err:
+            logger.error(err)
         self.ui.frame_video.setVisible(not getattr(self, 'is_audio', False))
         if retarget:
             self._retarget_video_output()
@@ -989,8 +1062,8 @@ class DialogCodeAV(QtWidgets.QDialog):
         try:
             win.close()
             win.deleteLater()
-        except Exception:
-            pass
+        except Exception as err:
+            logger.error(err)
         self.ui.pushButton_detach.setIcon(qta.icon('mdi6.open-in-new'))
         self.ui.pushButton_detach.setToolTip(_("Detach video to a window"))
 
@@ -1622,11 +1695,11 @@ class DialogCodeAV(QtWidgets.QDialog):
         """ Rebuild the player with the chosen backend and reload the media;
         without python-vlc it reverts to Qt with a message."""
 
-        wanted = 'qt' if index == 1 else 'vlc'
+        wanted:str = 'qt' if index == 1 else 'vlc'
         try:
             self.mediaplayer.stop()
-        except Exception:
-            pass
+        except Exception as err:
+            logger.error(err)
         # Full teardown of the outgoing backend so video surfaces never stack:
         # a lingering QVideoWidget over the frame splits the screen, and a vout
         # still attached to the hwnd leaves black or frozen pixels.
@@ -1637,14 +1710,26 @@ class DialogCodeAV(QtWidgets.QDialog):
                     old_mp.release()
                 else:
                     old_mp.set_media(None)
-                    system = platform.system()
-                    if system == "Windows":
+                    if platform == "windows":
                         old_mp.set_hwnd(0)
-                    elif system == "Darwin":
+                    elif platform == "darwin":
                         old_mp.set_nsobject(0)
                     else:
-                        if device.system_wayland is False or \
-                        not device.is_native_wayland():
+                        # 3+1 way check:
+                        # 1) Check for the env var or config (xcb active)
+                        # 2) Check for the config only - sanity check
+                        # 3) Software detection fallback
+                        # If any of the above is True, check if VLC is disabled
+                        # VLC MUST NOT BE DISABLED
+                        # libvlc is currently wayland only. Will become Wayland
+                        # compatible (maybe) at 4.X - which is not out yet - 24/12/2026
+                        from .linux import xcb_active
+                        if (xcb_active(self.app.settings) is True or(
+                            self.app.settings.get("linux_force_xcb", "None") == "True" or (
+                                self.linux_device is not None 
+                                and self.linux_device.is_qt_running_wayland() is False
+                        ))) \
+                        and self.app.settings.get("linux_disable_vlc", "None") == "False":
                             old_mp.set_xwindow(0)
                     # release() also destroys the vout window (else it lingers frozen on screen)
                     old_mp.release()
@@ -1654,13 +1739,28 @@ class DialogCodeAV(QtWidgets.QDialog):
             if wanted == 'qt':
                 new_instance = QtMediaInstance()
             else:
-                if vlc is None:
-                    if device.tiling_compositor:
-                        reason_str="VLC is disabled on tiling Wayland compositors.\nThe Qt player is used instead"
-                    elif device.distro is not None and device.distro.strip()[0:7] == "Fedora":
-                        reason_str="VLC is disabled on Fedora.\nThe Qt player is used instead"
+                # 4 way check:
+                # 1) Check if VLC is None (All OS)
+                # 2) Check for the env var (Can only be true in Linux)
+                # 3) Check for the setting (Only exist on Linux)
+                # 4) Software detection fallback (Only exist on Linux because self.linux_device
+                # is only != None if sys.platform == "linux")
+                if vlc is None or (
+                    self.vlc_disabled_env_var_is_true is True
+                    or self.app.settings.get("linux_disable_vlc", "None") == "True"
+                    or (
+                        self.linux_device is not None
+                        and self.linux_device.is_qt_running_wayland() is True
+                )):
+                    if self.app.settings.get("linux_disable_vlc", "None") == "True":
+                        reason_str = _("VLC is disabled. The Qt player is used instead.")
+                    elif self.vlc_disabled_env_var_is_true is True:
+                        reason_str = _("VLC was manually disabled by QC_DISABLE_VLC.")
+                    elif self.linux_device is not None and self.linux_device.is_qt_running_wayland() is False:
+                        reason_str = _("VLC is disabled on Wayland. The Qt player is used instead.")
                     else:
-                        reason_str="python-vlc not installed"
+                        # python-vlc not installed: the VLC entry cannot be selected at all
+                        reason_str = _("python-vlc is not installed")
                     raise NameError(f"{reason_str}")
                 new_instance = make_vlc_instance(vlc)
                 if new_instance is None:
@@ -1747,7 +1847,7 @@ class DialogCodeAV(QtWidgets.QDialog):
         self.ui.widget_seekbar.set_duration(msecs)
         self.ui.widget_tracks.set_duration(msecs)
         # Onda opcional (solo Windows/macOS; ffmpeg puede fallar en algunas distros Linux)
-        if platform.system() in ("Windows", "Darwin"):
+        if platform in ("windows", "darwin"):
             self.get_waveform()
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(100)
@@ -2348,8 +2448,8 @@ class DialogCodeAV(QtWidgets.QDialog):
                     mp.next_frame()  # paused vlc keeps the stale frame
                 except Exception:
                     pass
-        except Exception:
-            pass
+        except Exception as err:
+            logger.error(err)
 
     def seek_to_ms(self, ms):
         """ Seek to an absolute position in milliseconds (from the seek bar).
@@ -2774,8 +2874,8 @@ class DialogCodeAV(QtWidgets.QDialog):
                     and not self.timer.isActive():
                 logger.warning("update timer found dead while playing: revived")
                 self.timer.start()
-        except Exception:
-            pass
+        except Exception as err:
+            logger.error(err)
 
     def _update_ui_safe(self):
         """ Armoured tick: an exception is logged once, the bar keeps alive. """
@@ -2874,8 +2974,8 @@ class DialogCodeAV(QtWidgets.QDialog):
             if event.type() == QtCore.QEvent.Type.ActivationChange and self.isActiveWindow() \
                     and QtWidgets.QApplication.mouseButtons() == QtCore.Qt.MouseButton.NoButton:
                 self.ui.widget_seekbar.cancel_interaction()
-        except Exception:
-            pass
+        except Exception as err:
+            logger.error(err)
         super().changeEvent(event)
 
     def update_sizes(self):

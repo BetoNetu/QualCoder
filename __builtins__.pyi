@@ -27,16 +27,7 @@ https://qualcoder.wordpress.com/
 https://qualcoder.org/
 """
 
-from qualcoder.app import App
-
 def _(message: str, /) -> str: ...
 """
 A definition for gettext.gettext()
-"""
-
-class QualCoderApp(App): ...
-"""
-A definition for the QualCoderApp that
-fetches its data from the App classe at
-src/qualcoder/app.py
 """
