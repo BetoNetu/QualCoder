@@ -103,6 +103,7 @@ class LinuxDevice:
 
     def reason_for_x11(self) -> str:
         if self.distro == "fedora":
+            print("distro is Fedora (Qt Wayland is unreliable th
             return "distro is Fedora (Qt Wayland is unreliable there)"
         return "session is not Wayland"
 
@@ -121,7 +122,6 @@ class LinuxDevice:
 
     def needs_no_vlc(self) -> bool:
         return (self.tiling_compositor
-                or self.system_wayland
                 or os.environ.get("QT_QPA_PLATFORM", "") == "wayland")
 
     # apply_* : write the env var (win over Qt's defaults) 
@@ -269,9 +269,10 @@ class LinuxDevice:
 def xcb_active(settings_data: dict[str, Any]) -> bool:
     """Checks Wetaher xcb is active either via the env var or
     The setting"""
-    return (os.environ.get("QT_QPA_PLATFORM","None") == "xcb"
+    value:bool=(os.environ.get("QT_QPA_PLATFORM","None") == "xcb"
             or settings_data.get("linux_force_xcb", "None") == "True")
-
+    print(value)
+    return value
 device=LinuxDevice()
 
 def setup_linux_settings_inside_ini(

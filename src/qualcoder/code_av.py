@@ -974,8 +974,8 @@ class DialogCodeAV(QtWidgets.QDialog):
             from .linux import xcb_active
             if (xcb_active(self.app.settings) is True or(
                 self.app.settings.get("linux_force_xcb", "None") == "True" or (
-                    self.linux_device is not None 
-                    and self.linux_device.is_qt_running_wayland() is False
+                self.linux_device is not None 
+                and self.linux_device.is_qt_running_wayland() is False
             ))) \
             and self.app.settings.get("linux_disable_vlc", "None") == "False":
                 self.mediaplayer.set_xwindow(winid)
