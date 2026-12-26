@@ -103,7 +103,7 @@ class LinuxDevice:
 
     def reason_for_x11(self) -> str:
         if self.distro == "fedora":
-            print("distro is Fedora (Qt Wayland is unreliable th
+            print("distro is Fedora (Qt Wayland is unreliable there)")
             return "distro is Fedora (Qt Wayland is unreliable there)"
         return "session is not Wayland"
 
