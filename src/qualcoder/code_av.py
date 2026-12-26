@@ -381,7 +381,7 @@ class DialogCodeAV(QtWidgets.QDialog):
         # Keep winId() from forcing the embedded ancestor chain native
         # If block was added
         if platform == "linux" and self.linux_device is not None and\
-        self.linux_device.is_qt_running_wayland() == "wayland" and\
+        self.linux_device.system_wayland is True and\
         self.linux_device.compositor == "mutter":
             print("You've been GNOMEd")
             self.ui.frame_video.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, True)
