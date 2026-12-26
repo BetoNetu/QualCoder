@@ -271,7 +271,7 @@ def xcb_active(settings_data: dict[str, Any]) -> bool:
     The setting"""
     value:bool=(os.environ.get("QT_QPA_PLATFORM","None") == "xcb"
             or settings_data.get("linux_force_xcb", "None") == "True")
-    print(value)
+    print(f"xcb activated due to {value}")
     return value
 device=LinuxDevice()
 
@@ -303,8 +303,8 @@ def setup_linux_settings_inside_ini(
     # sets this variable to something. So if any of those three values
     # is passed (xcb, "" or "None") or the user has set it up manually
     # or is not set (Qt will decide).
-    if os.environ.get("QT_QPA_PLATFORM","None") in \
-    ["xcb", "", "None"]: # user explicit
+    if os.environ.get("QT_QPA_PLATFORM",'""') in \
+    ["xcb",'""',"''","wayland",]: # user explicit
         pass
     elif "linux_force_xcb" in newly_added and device.needs_x11():
         settings_data["linux_force_xcb"] = "True"
@@ -349,9 +349,14 @@ def setup_linux_settings_inside_ini(
     env_no_vlc = os.environ.get("QC_DISABLE_VLC", "").lower() in ["1", "true"]
     if env_no_vlc is True:
         pass
-    elif "linux_disable_vlc" in newly_added and device.needs_no_vlc():
-        settings_data["linux_disable_vlc"] = "True"
-        settings_updated = True
+    elif xcb_active(settings_data) is True:
+        # Qt on Fedora is a mess, so its better to disable all Qt stuff on Wayland 
+        if device.distro == 'fedora':
+            print("fedora must have vlc")
+        elif "linux_disable_vlc" in newly_added and device.needs_no_vlc():
+            print("main check no vlc")
+            settings_data["linux_disable_vlc"] = "True"
+            settings_updated = True
 
     device.printer()
     device.logger()

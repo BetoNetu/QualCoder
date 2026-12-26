@@ -971,13 +971,12 @@ class DialogCodeAV(QtWidgets.QDialog):
             # VLC MUST NOT BE DISABLED
             # libvlc is currently wayland only. Will become Wayland
             # compatible (maybe) at 4.X - which is not out yet - 24/12/2026
-            from .linux import xcb_active
-            if (xcb_active(self.app.settings) is True or(
-                self.app.settings.get("linux_force_xcb", "None") == "True" or (
-                self.linux_device is not None 
-                and self.linux_device.is_qt_running_wayland() is False
-            ))) \
-            and self.app.settings.get("linux_disable_vlc", "None") == "False":
+            if (((os.environ.get("QT_QPA_PLATFORM",'""') == "xcb" or\
+            self.app.settings.get("linux_force_xcb", "None") == "True") or \
+            (self.linux_device is not None and self.linux_device.is_qt_running_wayland() is False))
+            and (self.app.settings.get("linux_force_xcb", "None") == "False" and 
+            os.environ.get("QC_DISABLE_VLC", "None") in ["False","None"])):
+                print("setup vlc")
                 self.mediaplayer.set_xwindow(winid)
         elif platform == "windows":
             self.mediaplayer.set_hwnd(winid)
@@ -1723,13 +1722,11 @@ class DialogCodeAV(QtWidgets.QDialog):
                         # VLC MUST NOT BE DISABLED
                         # libvlc is currently wayland only. Will become Wayland
                         # compatible (maybe) at 4.X - which is not out yet - 24/12/2026
-                        from .linux import xcb_active
-                        if (xcb_active(self.app.settings) is True or(
-                            self.app.settings.get("linux_force_xcb", "None") == "True" or (
-                                self.linux_device is not None 
-                                and self.linux_device.is_qt_running_wayland() is False
-                        ))) \
-                        and self.app.settings.get("linux_disable_vlc", "None") == "False":
+                        if (((os.environ.get("QT_QPA_PLATFORM",'""') == "xcb" or\
+                        self.app.settings.get("linux_force_xcb", "None") == "True") or \
+                        (self.linux_device is not None and self.linux_device.is_qt_running_wayland() is False))
+                        and (self.app.settings.get("linux_force_xcb", "None") == "False" and 
+                        os.environ.get("QC_DISABLE_VLC", "None") in ["False","None"])):
                             old_mp.set_xwindow(0)
                     # release() also destroys the vout window (else it lingers frozen on screen)
                     old_mp.release()
