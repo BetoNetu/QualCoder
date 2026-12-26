@@ -380,6 +380,11 @@ class DialogCodeAV(QtWidgets.QDialog):
         self.ui.frame_video.customContextMenuRequested.connect(self.video_frame_menu)
         # Keep winId() from forcing the embedded ancestor chain native
         # If block was added
+        if platform == "linux" and self.linux_device is not None and\
+        self.linux_device.system_wayland is True and\
+        self.linux_device.compositor == "mutter":
+            print("You've been GNOMEd")
+            self.ui.frame_video.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, True)
         self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
         if self.app.settings.get('av_player', 'vlc') != 'qt' and\
         vlc is not None:
