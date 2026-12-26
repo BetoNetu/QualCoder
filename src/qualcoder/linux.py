@@ -162,22 +162,22 @@ class LinuxDevice:
 
     # diagnostics
 
-    # def printer(self) -> None:
-    #     """
-    #     Prints some system info
-    #     """
-    #     if not self.linux:
-    #         return
-    #     print("Device Info:")
-    #     print("============")
-    #     for k, v in vars(self).items():
-    #         print(f"{k}: {v}")
-    #     print("============")
-    #     print("Effective env:")
-    #     print("============")
-    #     for name in ("QT_QPA_PLATFORM", "QT_XCB_GL_INTEGRATION",
-    #                  "QT_FFMPEG_DECODING_HW_DEVICE_TYPES", "QC_DISABLE_VLC"):
-    #         print(f"  {name}={os.environ.get(name)!r}")
+    def printer(self) -> None:
+        """
+        Prints some system info
+        """
+        if not self.linux:
+            return
+        print("Device Info:")
+        print("============")
+        for k, v in vars(self).items():
+            print(f"{k}: {v}")
+        print("============")
+        print("Effective env:")
+        print("============")
+        for name in ("QT_QPA_PLATFORM", "QT_XCB_GL_INTEGRATION",
+                     "QT_FFMPEG_DECODING_HW_DEVICE_TYPES", "QC_DISABLE_VLC"):
+            print(f"  {name}={os.environ.get(name)!r}")
 
     def logger(self) -> None:
         """
