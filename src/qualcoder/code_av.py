@@ -130,7 +130,7 @@ class DialogCodeAV(QtWidgets.QDialog):
             vlc_disabled_env_var_is_true=check()
         ```
         """
-        if platform == "linux":
+        if platform == "linux" and self.app.linux_device is not None:
             self.linux_device=self.app.linux_device
             self.vlc_disabled_env_var_is_true=self.app.vlc_disabled_env_var_is_true
 
@@ -379,6 +379,11 @@ class DialogCodeAV(QtWidgets.QDialog):
         self.ui.frame_video.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.ui.frame_video.customContextMenuRequested.connect(self.video_frame_menu)
         # Keep winId() from forcing the embedded ancestor chain native
+        # If block was added
+        if platform == "linux" and self.linux_device is not None and\
+        self.linux_device.is_qt_running_wayland() == "wayland" and\
+        self.linux_device.compositor == "mutter":
+            self.ui.frame_video.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, True)
         self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
         if self.app.settings.get('av_player', 'vlc') != 'qt' and\
         vlc is not None:
@@ -5418,12 +5423,13 @@ class DialogCodeAV(QtWidgets.QDialog):
         """
         # VLC backend: realize the native window pre-show so the layout pass positions it
         self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_NativeWindow, True)
+        self.ui.frame_video.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
 
 class GraphicsScene(QtWidgets.QGraphicsScene):
     """ set the scene for the graphics objects and re-draw events. """
 
     def __init__(self, width, height, parent=None):
-        super(GraphicsScene, self).__init__(parent)
+        super().__init__(parent)
         self.scene_width = width
         self.scene_height = height
         self.setSceneRect(QtCore.QRectF(0, 0, self.scene_width, self.scene_height))
@@ -5434,7 +5440,7 @@ class GraphicsScene(QtWidgets.QGraphicsScene):
         So a mouse click on a segment will open the 'alternative_context_menu' within the SegmentGraphicsItem
         """
 
-        super(GraphicsScene, self).mousePressEvent(event)
+        super().mousePressEvent(event)
         position = QtCore.QPointF(event.scenePos())
         #print("pos:", position.x(), position.y())
         for item in self.items(): # item is QGraphicsProxyWidget
@@ -5469,8 +5475,8 @@ class SegmentGraphicsItem(QtWidgets.QGraphicsLineItem):
     reload_segment = False
     code_av_dialog = None
 
-    def __init__(self, app, segment, scaler, code_av_dialog):  # text_for_segment, code_av_dialog):
-        super(SegmentGraphicsItem, self).__init__(None)
+    def __init__(self, app:App, segment, scaler, code_av_dialog):  # text_for_segment, code_av_dialog):
+        super().__init__(None)
 
         # Using these for when packaged with pyinstaller, to find the item on mouse click in the scene
         self.scene_from_x = 0
@@ -5565,7 +5571,7 @@ class SegmentGraphicsItem(QtWidgets.QGraphicsLineItem):
         action_add_code = menu.addAction(_('Add selected code to segment'))
         action_export = None
         try:
-            result = subprocess.run(['ffmpeg', '-version'], capture_output=True, text=True).stdout
+            result = subprocess.run(['ffmpeg', '-version'], check=False, capture_output=True, text=True).stdout
             action_export = menu.addAction(_('Export segment to file'))
         except Exception as e_:
             print(f"Cannot find ffmpeg {e_}")

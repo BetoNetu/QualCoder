@@ -97,6 +97,17 @@ class LinuxDevice:
 
     # decision predicates (pure, easy to test) 
 
+    def am_i_GNOMEd(self)->bool:
+        """Checks if the user is GNOMEd (aka, is running GNOME 
+        - actually it checks for mutter because gnome-shell has
+        two PIDs and mutter[GNOME's compositor don't])"""
+        mutter_pid: bytes = (subprocess.run(
+            ["pgrep","mutter"],
+            check=False,
+            capture_output=True
+        )).stdout
+        return mutter_pid != b''
+
     def needs_x11(self) -> bool:
         return (not self.system_wayland) or self.distro == "fedora"
 
@@ -211,6 +222,7 @@ class LinuxDevice:
                     f". {path} && echo $ID",
                     check=False, shell=True, capture_output=True, text=True
                 )
+                
                 return result.stdout.strip()
         logging.getLogger("LinuxDevice").warning(
             "Unable to identify user distro"
@@ -242,6 +254,9 @@ class LinuxDevice:
     def _tiling_wayland_compositor(self) -> tuple[str, bool]:
         if not self.linux or not self.system_wayland:
             return "", False
+        elif self.am_i_GNOMEd() is True:
+            return "mutter", False
+        
         raw = os.environ.get("XDG_SESSION_DESKTOP", "").strip().lower()
         # "niri-wayland" -> "niri", "hyprland" -> "hyprland"
         names = {raw, raw.split("-", 1)[0]}
