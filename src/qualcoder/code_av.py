@@ -380,12 +380,17 @@ class DialogCodeAV(QtWidgets.QDialog):
         self.ui.frame_video.customContextMenuRequested.connect(self.video_frame_menu)
         # Keep winId() from forcing the embedded ancestor chain native
         self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
-        if self.app.settings.get('av_player', 'vlc') != 'qt' and vlc is not None or\
-        (self.vlc_disabled_env_var_is_true is False or
-        self.app.settings.get("linux_disable_vlc", "None") == "False" or
-        (self.linux_device is not None and self.linux_device.is_qt_running_wayland() is False)):
-            # VLC backend: realize the native window pre-show so the layout pass positions it
-            self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_NativeWindow, True)
+        if self.app.settings.get('av_player', 'vlc') != 'qt' and\
+        vlc is not None:
+            if platform == "linux" and self.linux_device is not None:
+                if self.vlc_disabled_env_var_is_true == False or \
+                self.app.settings.get("linux_disable_vlc", "None") == "False" or \
+                self.linux_device.is_qt_running_wayland() is False:
+                    # VLC backend: realize the native window pre-show so the layout pass positions it
+                    self.setup_vlc_backend()
+            else:
+                # VLC backend: realize the native window pre-show so the layout pass positions it
+                self.setup_vlc_backend()
         # Player backend combo (VLC / Qt), takes effect on the next media load
         self.ui.comboBox_player.addItems(["VLC", "Qt"])
         # 4 way check:
@@ -394,36 +399,17 @@ class DialogCodeAV(QtWidgets.QDialog):
         # 3) Check for the setting (Only exist on Linux)
         # 4) Software detection fallback (Only exist on Linux because self.linux_device
         # is only != None if sys.platform == "linux")
-        if vlc is None or (
-            self.vlc_disabled_env_var_is_true is True
-            or self.app.settings.get("linux_disable_vlc", "None") == "True"
-            or (
-                self.linux_device is not None
-                and self.linux_device.is_qt_running_wayland() is True
-        )):
-            if self.app.settings.get("linux_disable_vlc", "None") == "True":
+        if vlc is None:
+            reason = _("python-vlc is not installed")
+            self.remove_vlc_from_combobox(reason)
+        elif platform == "linux" and self.linux_device is not None:
+            if self.app.settings.get("linux_disable_vlc", "None") == "True"or \
+            self.vlc_disabled_env_var_is_true is True:
                 reason = _("VLC is disabled. The Qt player is used instead.")
-            elif self.vlc_disabled_env_var_is_true is True:
-                reason = _("VLC was manually disabled by QC_DISABLE_VLC. The Qt player is used instead.")
+                self.remove_vlc_from_combobox(reason)
             elif self.linux_device is not None and self.linux_device.is_qt_running_wayland() is True:
-                reason = _("VLC is disabled on Wayland. The Qt player is used instead.")
-            else:
-                # python-vlc not installed: the VLC entry cannot be selected at all
-                reason = _("python-vlc is not installed")
-            self.ui.comboBox_player.model().item(0).setEnabled(False)
-            self.ui.comboBox_player.setItemData(
-                0, reason, QtCore.Qt.ItemDataRole.ToolTipRole)
-            self.ui.comboBox_player.setCurrentIndex(1)
-            if vlc is None or (
-                self.vlc_disabled_env_var_is_true is True
-                or self.app.settings.get("linux_disable_vlc", "None") == "True"
-                or (
-                    self.linux_device is not None
-                    and self.linux_device.is_qt_running_wayland() is True
-            )):
-                self.ui.comboBox_player.removeItem(
-                    0 if self.app.settings.get('av_player', 'vlc') == 'qt' else 1
-                )
+                reason= _("VLC is disabled on Wayland. The Qt player is used instead.")
+                self.remove_vlc_from_combobox(reason)
         else:
             self.ui.comboBox_player.setCurrentIndex(
                 1 if self.app.settings.get('av_player', 'vlc') == 'qt' else 0)
@@ -797,6 +783,7 @@ class DialogCodeAV(QtWidgets.QDialog):
         if (ui_coder_names.exec() == QtWidgets.QDialog.DialogCode.Accepted and
                 ui_coder_names.coder_names_changed):
             self.update_coder_names()
+    
 
     def update_coder_names(self):
         """ Refresh coder-dependent data after a coder change: wave segments,
@@ -976,7 +963,6 @@ class DialogCodeAV(QtWidgets.QDialog):
             (self.linux_device is not None and self.linux_device.is_qt_running_wayland() is False))
             and (self.app.settings.get("linux_force_xcb", "None") == "False" and 
             os.environ.get("QC_DISABLE_VLC", "None") in ["False","None"])):
-                print("setup vlc")
                 self.mediaplayer.set_xwindow(winid)
         elif platform == "windows":
             self.mediaplayer.set_hwnd(winid)
@@ -1689,7 +1675,6 @@ class DialogCodeAV(QtWidgets.QDialog):
         self.ui.pushButton_screensshot.setEnabled(False)
         self.ui.frame_video.setVisible(False)
 
-
     def change_player_backend(self, index):
         """ Rebuild the player with the chosen backend and reload the media;
         without python-vlc it reverts to Qt with a message."""
@@ -1743,12 +1728,11 @@ class DialogCodeAV(QtWidgets.QDialog):
                 # 4) Software detection fallback (Only exist on Linux because self.linux_device
                 # is only != None if sys.platform == "linux")
                 if vlc is None or (
-                    self.vlc_disabled_env_var_is_true is True
-                    or self.app.settings.get("linux_disable_vlc", "None") == "True"
-                    or (
-                        self.linux_device is not None
-                        and self.linux_device.is_qt_running_wayland() is True
-                )):
+                    self.vlc_disabled_env_var_is_true is True or
+                    self.app.settings.get("linux_disable_vlc", "None") == "True" or
+                    (self.linux_device is not None and
+                    self.linux_device.is_qt_running_wayland() is True)
+                ):
                     if self.app.settings.get("linux_disable_vlc", "None") == "True":
                         reason_str = _("VLC is disabled. The Qt player is used instead.")
                     elif self.vlc_disabled_env_var_is_true is True:
@@ -2443,8 +2427,8 @@ class DialogCodeAV(QtWidgets.QDialog):
             if mp.is_playing() == 0:
                 try:
                     mp.next_frame()  # paused vlc keeps the stale frame
-                except Exception:
-                    pass
+                except Exception as err:
+                    logger.error(err)
         except Exception as err:
             logger.error(err)
 
@@ -3333,8 +3317,8 @@ class DialogCodeAV(QtWidgets.QDialog):
         mods = QtGui.QGuiApplication.keyboardModifiers()
 
         # Esc hides any active resize handles
-        if key == QtCore.Qt.Key.Key_Escape:
-            if hasattr(self, 'active_handles') and self.active_handles:
+        if key == QtCore.Qt.Key.Key_Escape and\
+        hasattr(self, 'active_handles') and self.active_handles:
                 self.hide_resize_handles()
                 return
         # Go to bookmark
@@ -3775,8 +3759,7 @@ class DialogCodeAV(QtWidgets.QDialog):
         if self.mediaplayer.get_media() is None:
             return
         time_msecs = self.mediaplayer.get_time() - 30000
-        if time_msecs < 0:
-            time_msecs = 0
+        time_msecs = max(time_msecs, 0)
         pos = time_msecs / self.mediaplayer.get_media().get_duration()
         self.mediaplayer.set_position(pos)
         # Update timer display
@@ -3790,8 +3773,7 @@ class DialogCodeAV(QtWidgets.QDialog):
         if self.mediaplayer.get_media() is None:
             return
         time_msecs = self.mediaplayer.get_time() - 5000
-        if time_msecs < 0:
-            time_msecs = 0
+        time_msecs = max(time_msecs, 0)
         pos = time_msecs / self.mediaplayer.get_media().get_duration()
         self.mediaplayer.set_position(pos)
         # Update timer display
@@ -3910,8 +3892,7 @@ class DialogCodeAV(QtWidgets.QDialog):
 
         rate = self.mediaplayer.get_rate()
         rate += 0.1
-        if rate > 2:
-            rate = 2
+        rate = min(rate, 2)
         self.mediaplayer.set_rate(rate)
         self.ui.label_rate.setText(str(round(rate, 1)) + "x")
 
@@ -3920,8 +3901,7 @@ class DialogCodeAV(QtWidgets.QDialog):
 
         rate = self.mediaplayer.get_rate()
         rate -= 0.1
-        if rate < 0.1:
-            rate = 0.1
+        rate = max(rate, 0.1)
         self.mediaplayer.set_rate(rate)
         self.ui.label_rate.setText(str(round(rate, 1)) + "x")
 
@@ -4085,16 +4065,15 @@ class DialogCodeAV(QtWidgets.QDialog):
         overlaps = []
         for i in self.code_text:
             for j in self.code_text:
-                if j != i:
-                    if j['pos0'] <= i['pos0'] <= j['pos1']:
-                        if j['pos0'] >= i['pos0'] and j['pos1'] <= i['pos1']:
-                            overlaps.append([j['pos0'], j['pos1']])
-                        elif i['pos0'] >= j['pos0'] and i['pos1'] <= j['pos1']:
-                            overlaps.append([i['pos0'], i['pos1']])
-                        elif j['pos0'] > i['pos0']:
-                            overlaps.append([j['pos0'], i['pos1']])
-                        else:  # j['pos0'] < i['pos0']:
-                            overlaps.append([j['pos1'], i['pos0']])
+                if j != i and j['pos0'] <= i['pos0'] <= j['pos1']:
+                    if j['pos0'] >= i['pos0'] and j['pos1'] <= i['pos1']:
+                        overlaps.append([j['pos0'], j['pos1']])
+                    elif i['pos0'] >= j['pos0'] and i['pos1'] <= j['pos1']:
+                        overlaps.append([i['pos0'], i['pos1']])
+                    elif j['pos0'] > i['pos0']:
+                        overlaps.append([j['pos0'], i['pos1']])
+                    else:  # j['pos0'] < i['pos0']:
+                        overlaps.append([j['pos1'], i['pos0']])
         cursor = self.ui.plainTextEdit.textCursor()
         for overlap in overlaps:
             fmt = QtGui.QTextCharFormat()
@@ -5421,6 +5400,24 @@ class DialogCodeAV(QtWidgets.QDialog):
         self.get_coded_text_update_eventfilter_tooltips()
         self.reposition_resize_handles()
 
+    def remove_vlc_from_combobox(self, reason:str):
+        """
+        removes vlc from video combobox
+        """
+        logging.getLogger("RemoveVLCBox").warning(reason)
+        self.ui.comboBox_player.model().item(0).setEnabled(False)
+        self.ui.comboBox_player.setItemData(
+           0, reason, QtCore.Qt.ItemDataRole.ToolTipRole)
+        self.ui.comboBox_player.setCurrentIndex(1)
+        self.ui.comboBox_player.removeItem(
+           0 if self.app.settings.get('av_player', 'vlc') == 'qt' else 1
+        )
+    def setup_vlc_backend(self)->None:
+        """
+        VLC backend: realize the native window pre-show so the layout pass positions it
+        """
+        # VLC backend: realize the native window pre-show so the layout pass positions it
+        self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_NativeWindow, True)
 
 class GraphicsScene(QtWidgets.QGraphicsScene):
     """ set the scene for the graphics objects and re-draw events. """
@@ -5893,5 +5890,3 @@ class SegmentGraphicsItem(QtWidgets.QGraphicsLineItem):
         color = QColor(self.segment['color'])
         self.setPen(QtGui.QPen(color, line_width, QtCore.Qt.PenStyle.SolidLine))
         self.setLine(self.scene_from_x, self.segment['y'], self.scene_to_x, self.segment['y'])
-
-

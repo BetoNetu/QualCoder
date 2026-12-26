@@ -22,6 +22,7 @@ https://qualcoder-org.github.io
 https://qualcoder.wordpress.com/
 https://qualcoder.org/
 """
+from qualcoder.linux import LinuxDevice
 import configparser
 import datetime
 import locale as py_locale
@@ -135,6 +136,32 @@ class App:
         self.confighome = str(qc_config_folder)
         self.configpath = str(qc_config_folder / 'config.ini')
         self.persist_path = str(qc_config_folder / 'recent_projects.txt')
+        
+         # Linux Only device Class
+        self.linux_device=None
+        """
+        ```python
+        linux_device = None:
+        if sys.platform == "linux":
+            linux_device=LinuxDevice()
+        ```
+        """
+        self.vlc_disabled_env_var_is_true=False
+        """
+        ```python
+        vlc_disabled_env_var_is_true = False:
+        if sys.platform == "linux":
+            # Only here it CAN be true
+            vlc_disabled_env_var_is_true = check()
+        ```
+        """
+        if sys.platform == "linux":
+            from .linux import LinuxDevice
+
+            self.linux_device = LinuxDevice()
+            self.vlc_disabled_env_var_is_true=os.environ.get("QC_DISABLE_VLC", "").lower() in {"1", "true"}
+        
+        
         self.pending_ai_model_upgrade_offer = None
         self.ai_runtime_error = ""
         _load_settings_out_tuple=self.load_settings()
@@ -158,30 +185,6 @@ class App:
         self.ai_embedding_function = None
         self.project_events = ProjectEventBus()
         self.ai_mcp_server = AiMcpServer(self)
-
-        # Linux Only device Class
-        self.linux_device=None
-        """
-        ```python
-        linux_device = None:
-        if sys.platform == "linux":
-            linux_device=LinuxDevice()
-        ```
-        """
-        self.vlc_disabled_env_var_is_true=False
-        """
-        ```python
-        vlc_disabled_env_var_is_true = False:
-        if sys.platform == "linux":
-            # Only here it CAN be true
-            vlc_disabled_env_var_is_true = check()
-        ```
-        """
-        if sys.platform == "linux":
-            from .linux import LinuxDevice
-
-            self.linux_device = LinuxDevice()
-            self.vlc_disabled_env_var_is_true=os.environ.get("QC_DISABLE_VLC", "").lower() in {"1", "true"}
 
     def get_ai_status(self) -> str:
         """Return one status covering both runtime loading and AI operation."""
@@ -1091,8 +1094,11 @@ class App:
         if sys.platform == 'linux':
         # One is not True Without the other. self.linux_device is only != None
         # if sys.platform is Linux
+            if self.linux_device is None:
+                self.linux_device=LinuxDevice()
             from .linux import setup_linux_settings_inside_ini
-            _res_tup=setup_linux_settings_inside_ini(settings_data,settings_updated) 
+            
+            _res_tup=setup_linux_settings_inside_ini(settings_data,settings_updated,self.linux_device) 
             settings_data=_res_tup[0]
             settings_updated=_res_tup[1]
 

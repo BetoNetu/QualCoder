@@ -89,7 +89,6 @@ class DialogViewAV(QtWidgets.QDialog):
         """
 
         self.app = app
-        self.settings=self.app.settings
         self.file_ = file_
         
         # Search variables
@@ -386,7 +385,7 @@ class DialogViewAV(QtWidgets.QDialog):
             if self.app.settings.get('av_player', 'vlc') == 'qt' or vlc is None or \
             (self.linux_device is not None and 
                 (self.vlc_disabled_env_var_is_true is True or
-                self.settings.get("linux_disable_vlc", "None") == "True" or \
+                self.app.settings.get("linux_disable_vlc", "None") == "True" or \
                 self.linux_device.is_qt_running_wayland() is True)
             ):
                 # vlc stays None when python-vlc is missing: use the Qt player
@@ -411,35 +410,18 @@ class DialogViewAV(QtWidgets.QDialog):
             self.ui.horizontalSlider_vol.setValue(100)
         # Player backend combo (VLC / Qt)
         self.ui.comboBox_player.addItems(["VLC", "Qt"])
-        # Made the check ultra robust to avoid errors
-        if vlc is None or \
-        (self.linux_device is not None and 
-            (self.vlc_disabled_env_var_is_true is True or
-            self.settings.get("linux_disable_vlc", "None") == "True" or \
-            self.linux_device.is_qt_running_wayland() is True)
-        ):
-            if self.settings.get("linux_disable_vlc", "None") == "True"or \
+
+        if vlc is None:
+            reason = _("python-vlc is not installed")
+            self.remove_vlc_from_combobox(reason)
+        elif platform == "linux" and self.linux_device is not None:
+            if self.app.settings.get("linux_disable_vlc", "None") == "True"or \
             self.vlc_disabled_env_var_is_true is True:
                 reason = _("VLC is disabled. The Qt player is used instead.")
+                self.remove_vlc_from_combobox(reason)
             elif self.linux_device is not None and self.linux_device.is_qt_running_wayland() is True:
                 reason= _("VLC is disabled on Wayland. The Qt player is used instead.")
-            else:
-                # python-vlc not installed: the VLC entry cannot be selected at all
-                reason = _("python-vlc is not installed")
-            self.ui.comboBox_player.model().item(0).setEnabled(False)
-            self.ui.comboBox_player.setItemData(
-                0, reason, QtCore.Qt.ItemDataRole.ToolTipRole)
-            self.ui.comboBox_player.setCurrentIndex(1)
-            # Made the check ultra robust to avoid errors
-            if vlc is None or \
-            (self.linux_device is not None and 
-                (self.vlc_disabled_env_var_is_true is True or
-                self.settings.get("linux_disable_vlc", "None") == "True" or \
-                self.linux_device.is_qt_running_wayland() is True)
-            ):
-                self.ui.comboBox_player.removeItem(
-                    0 if self.app.settings.get('av_player', 'vlc') == 'qt' else 1
-                )
+                self.remove_vlc_from_combobox(reason)
         else:
             self.ui.comboBox_player.setCurrentIndex(
                 1 if self.app.settings.get('av_player', 'vlc') == 'qt' else 0)
@@ -480,20 +462,17 @@ class DialogViewAV(QtWidgets.QDialog):
         self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
         
         if not hasattr(self.mediaplayer, 'set_video_host') or \
-        (
-            self.app.settings.get('av_player', 'vlc') != 'qt' and \
-            vlc is not None or \
-            (
-                self.linux_device is not None and (
-                    self.vlc_disabled_env_var_is_true == False or \
-                    self.settings.get("linux_disable_vlc", "None") == "False" or \
-                    not self.linux_device.is_qt_running_wayland()
-                )
-            )
-        ):
-            # VLC backend: realize the native window pre-show so the layout pass positions it
-            self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_NativeWindow, True)
-        
+        (self.app.settings.get('av_player', 'vlc') != 'qt' and \
+        vlc is not None):
+            if platform == "linux" and self.linux_device is not None:
+                if self.vlc_disabled_env_var_is_true == False or \
+                self.app.settings.get("linux_disable_vlc", "None") == "False" or \
+                self.linux_device.is_qt_running_wayland() is False:
+                    # VLC backend: realize the native window pre-show so the layout pass positions it
+                    self.setup_vlc_backend()
+            else:
+                # VLC backend: realize the native window pre-show so the layout pass positions it
+                self.setup_vlc_backend()
         self.ui.pushButton_detach.setIcon(qta.icon('mdi6.open-in-new'))
         self.ui.pushButton_detach.setToolTip(_("Detach video to a window"))
         self.ui.pushButton_detach.pressed.connect(self.toggle_detach_video)
@@ -597,7 +576,7 @@ class DialogViewAV(QtWidgets.QDialog):
             wh.setGeometry(QtCore.QRect(top_left, target.size()))
         if platform =="linux":
             if os.environ.get("QT_QPA_PLATFORM","") == "xcb" or\
-            self.settings.get("linux_force_xcb", "None") == "True" or \
+            self.app.settings.get("linux_force_xcb", "None") == "True" or \
             self.linux_device.is_qt_running_wayland() is False:
                 self.mediaplayer.set_xwindow(winid)
         elif platform =="windows":
@@ -633,7 +612,7 @@ class DialogViewAV(QtWidgets.QDialog):
                         old_mp.set_nsobject(0)
                     else:
                         if os.environ.get("QT_QPA_PLATFORM","") == "xcb" or\
-                        self.settings.get("linux_force_xcb", "None") == "True" or \
+                        self.app.settings.get("linux_force_xcb", "None") == "True" or \
                         (self.linux_device is not None and self.linux_device.is_qt_running_wayland() is False):
                             old_mp.set_xwindow(0)
                     # release() also destroys the vout window (else it lingers frozen on screen)
@@ -645,14 +624,10 @@ class DialogViewAV(QtWidgets.QDialog):
             if wanted == 'qt':
                 new_instance = QtMediaInstance()
             else:
-                # Made the check ultra robust to avoid errors
-                if vlc is None or \
-                (self.linux_device is not None and 
-                    (self.vlc_disabled_env_var_is_true is True or
-                    self.settings.get("linux_disable_vlc", "None") == "True" or \
-                    self.linux_device.is_qt_running_wayland() is True)
-                ):
-                    if self.settings.get("linux_disable_vlc", "None") == "True":
+                if vlc is None or self.vlc_disabled_env_var_is_true is True\
+                or self.app.settings.get("linux_disable_vlc", "None") == "True"\
+                or (self.linux_device is not None and self.linux_device.is_qt_running_wayland() is True):
+                    if self.app.settings.get("linux_disable_vlc", "None") == "True":
                         reason_str = _("VLC is disabled. The Qt player is used instead.")
                     elif self.vlc_disabled_env_var_is_true is True:
                         reason_str = _("VLC was manually disabled by QC_DISABLE_VLC.")
@@ -723,8 +698,8 @@ class DialogViewAV(QtWidgets.QDialog):
                     mp.set_time(int(t))
                 if not was_playing:
                     mp.pause()
-            except Exception:
-                pass
+            except Exception as err:
+                logger.error(err)
         QtCore.QTimer.singleShot(300, _restore)
 
     def _on_ddialog_closed(self):
@@ -2385,3 +2360,22 @@ class DialogViewAV(QtWidgets.QDialog):
         cursor.setPosition(len(self.ui.textEdit.toPlainText()), QtGui.QTextCursor.MoveMode.KeepAnchor)
         cursor.setCharFormat(format_)
         self.ui.textEdit.blockSignals(False)
+
+    def remove_vlc_from_combobox(self, reason:str):
+        """
+        Removes vlc from video combobox
+        """
+        logging.getLogger("RemoveVLCBox").warning(reason)
+        self.ui.comboBox_player.model().item(0).setEnabled(False)
+        self.ui.comboBox_player.setItemData(
+           0, reason, QtCore.Qt.ItemDataRole.ToolTipRole)
+        self.ui.comboBox_player.setCurrentIndex(1)
+        self.ui.comboBox_player.removeItem(
+           0 if self.app.settings.get('av_player', 'vlc') == 'qt' else 1
+        )
+    def setup_vlc_backend(self)->None:
+        """
+        VLC backend: realize the native window pre-show so the layout pass positions it
+        """
+        # VLC backend: realize the native window pre-show so the layout pass positions it
+        self.ui.frame_video.setAttribute(QtCore.Qt.WidgetAttribute.WA_NativeWindow, True)

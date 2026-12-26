@@ -128,10 +128,7 @@ class LinuxDevice:
 
     def apply_no_hw_decode(self, reason: str) -> None:
         """Sets **QT_FFMPEG_DECODING_HW_DEVICE_TYPES** to **""**"""
-        if self.distro == "fedora":
-            os.environ['QT_FFMPEG_DECODING_HW_DEVICE_TYPES'] = ""
-        else:
-            os.environ['QT_FFMPEG_DECODING_HW_DEVICE_TYPES'] = '""'
+        os.environ['QT_FFMPEG_DECODING_HW_DEVICE_TYPES'] = ""
         logging.getLogger("FORCEffmpegNoHW_ACCEL").warning(
             f"HW Accel backend forcefully-selected for Qt because {reason} "
         )
@@ -204,7 +201,6 @@ class LinuxDevice:
             )
 
     # detection helpers
-
     def _distro(self) -> str:
         """Machine distro ID from /etc/os-release's ID= (e.g. 'fedora', 'cachyos')"""
         if not self.linux:
@@ -269,19 +265,23 @@ class LinuxDevice:
             return "NVIDIA"
         return vendors[0] if vendors else ""
 
+def is_var_on_environ(var):
+    """
+    Cheks weather var is on os.environ
+    """
+    return var in os.environ
+
 def xcb_active(settings_data: dict[str, Any]) -> bool:
     """Checks Wetaher xcb is active either via the env var or
     The setting"""
     value:bool=(os.environ.get("QT_QPA_PLATFORM","None") == "xcb"
             or settings_data.get("linux_force_xcb", "None") == "True")
-    print(f"xcb activated due to {value}")
     return value
-device=LinuxDevice()
 
 def setup_linux_settings_inside_ini(
     settings_data: dict[str, Any],
     settings_updated: bool,
-    device: LinuxDevice = device,
+    device: LinuxDevice,
 ) -> tuple[dict[str, Any], bool]:
     """Resolve Linux env-var overrides.
 
@@ -306,8 +306,11 @@ def setup_linux_settings_inside_ini(
     # sets this variable to something. So if any of those three values
     # is passed (xcb, "" or "None") or the user has set it up manually
     # or is not set (Qt will decide).
-    if os.environ.get("QT_QPA_PLATFORM",'""') in \
-    ["xcb",'""',"''","wayland",]: # user explicit
+    if is_var_on_environ("QT_QPA_PLATFORM") and \
+    os.environ.get("QT_QPA_PLATFORM") != "wayland":
+    # On some systems/distros this var QT_QPA_PLATFORM
+    # Needs to be/is set to wayland by default so I need
+    # to make it ignore it
         pass
     elif "linux_force_xcb" in newly_added and device.needs_x11():
         settings_data["linux_force_xcb"] = "True"
@@ -348,7 +351,6 @@ def setup_linux_settings_inside_ini(
     # 4. VLC
     # QC_DISABLE_VLC is a boolean-ish env var. 
     # If it is set to the true values (1 or true in any case)
-    #  it is passed
     env_no_vlc = os.environ.get("QC_DISABLE_VLC", "").lower() in ["1", "true"]
     if env_no_vlc is True:
         pass
@@ -356,10 +358,10 @@ def setup_linux_settings_inside_ini(
         # Qt on Fedora is a mess, so its better to disable all Qt stuff on Wayland 
         if device.distro == 'fedora':
             print("fedora must have vlc")
-        elif "linux_disable_vlc" in newly_added and device.needs_no_vlc():
-            print("main check no vlc")
-            settings_data["linux_disable_vlc"] = "True"
-            settings_updated = True
+    elif "linux_disable_vlc" in newly_added and device.needs_no_vlc():
+        print("main check no vlc")
+        settings_data["linux_disable_vlc"] = "True"
+        settings_updated = True
 
     device.printer()
     device.logger()
