@@ -147,7 +147,7 @@ class LinuxDevice:
 
     def apply_xcb(self, reason: str) -> None:
         """Sets **QT_QPA_PLATFORM** to **xcb**"""
-        os.environ['QT_QPA_PLATFORM'] = 'xcb'
+        os.environ['QT_QPA_PLATFORM'] = "xcb"
         logging.getLogger("ForceX11").warning(
             f"xcb backend forcefully-selected for Qt because of {reason}"
         )
