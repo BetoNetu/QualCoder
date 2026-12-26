@@ -128,7 +128,10 @@ class LinuxDevice:
 
     def apply_no_hw_decode(self, reason: str) -> None:
         """Sets **QT_FFMPEG_DECODING_HW_DEVICE_TYPES** to **""**"""
-        os.environ['QT_FFMPEG_DECODING_HW_DEVICE_TYPES'] = '""'
+        if self.distro == "fedora":
+            os.environ['QT_FFMPEG_DECODING_HW_DEVICE_TYPES'] = ""
+        else:
+            os.environ['QT_FFMPEG_DECODING_HW_DEVICE_TYPES'] = '""'
         logging.getLogger("FORCEffmpegNoHW_ACCEL").warning(
             f"HW Accel backend forcefully-selected for Qt because {reason} "
         )
